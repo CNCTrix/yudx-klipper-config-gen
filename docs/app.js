@@ -658,7 +658,8 @@ function populateSelect(id, items, valueKey, labelKey, selectedId) {
   const sel = document.getElementById(id);
   if (!sel) return;
   items.forEach(it => {
-    sel.appendChild(option(it[valueKey], it[labelKey], it[valueKey] === selectedId));
+    const label = typeof labelKey === 'function' ? labelKey(it) : it[labelKey];
+    sel.appendChild(option(it[valueKey], label, it[valueKey] === selectedId));
   });
 }
 
