@@ -70,9 +70,17 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - Docs copies hashes verified equal to root `generate.py`, `yudxcfg/*.py`,
   `data/*.json` (sync these after editing root backend files).
 - Nothing has run on a physical printer; this is a config generator only.
+- Live Pages smoke: first run failed because the workflow grepped `^FLAGS = {`
+  while `yudxcfg/flags.py` emits the typed `FLAGS: dict[...] = {`; fixed in
+  `045176f`, live smoke then passed (all 20 Pages files return 200, data content
+  checks OK).
+- Live site spot-check: loaded `https://cnctrix.github.io/yudx-klipper-config-gen/`
+  in Chromium, advanced mode, 5-step review and generated 6 downloads
+  (`printer.cfg`, `essential_macros.cfg`, `FIRMWARE.md`, `VERIFY.md`,
+  `WIRING_AND_BOM.md`, `manifest.json`) with 0 errors, 0 warnings.
 
 ## Exact next step
 
-Push `main`; confirm the `Browser tests (mobile + desktop)` and `Live smoke test`
-workflows pass, and spot-check the deployed form at
-`https://cnctrix.github.io/yudx-klipper-config-gen/` on a phone.
+Confirm the `Unit tests` matrix on `045176f` (browser tests and live smoke are
+green there), then spot-check the deployed form on a phone at
+`https://cnctrix.github.io/yudx-klipper-config-gen/`.
