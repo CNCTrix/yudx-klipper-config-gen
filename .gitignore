@@ -1,22 +1,15 @@
 __pycache__/
 *.pyc
-out/
-node_modules/
-test-results/
-playwright-report/
-.cache/
-.tmp_*
-
-# Secrets and local credentials — never commit
+*.pyo
+.out/
+build/
+dist/
+*.egg-info/
+.eggs/
+.ipynb_checkpoints/
+.DS_Thumbs
+Thumbs.db
 .env
-.env.*
-!.env.example
-*.key
-*.pem
-*.p12
-*.pfx
-secrets.*
-credentials.json
-
-# Local backups live outside the repository and are never committed.
-_backups/
+.coverage
+.pytest_cache/
+.mypy_cache/

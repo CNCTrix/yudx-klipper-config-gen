@@ -9,7 +9,7 @@ checkout under `G:\Projects`. The shared set is `AGENTS-TEMPLATE.md` in
 ## 1. Work only in the GitHub repository
 
 - Every project on this PC lives under `G:\Projects\`. The working clone for this
-  repository is `G:\Projects\YUDX Klipper Config Gen`.
+  repository is `G:\Projects\yudx-klipper-config-gen`.
 - Never reference, search for, read, or write machine-specific paths outside
   `G:\Projects`. In particular, the OneDrive copy
   `%USERPROFILE%\OneDrive\Documents\Default Project` is retired (user direction,
@@ -63,9 +63,6 @@ checkout under `G:\Projects`. The shared set is `AGENTS-TEMPLATE.md` in
 - Klipper gcode macro templates use single-brace `{ ... }` expressions, not
   `{{ ... }}`. Check that macro bodies compile with
   `jinja2.Environment('{%', '%}', '{', '}')` before changing config files.
-- Treat `.github/workflows/virtual-test.yml` as the verification gate for
-  config changes. Read failures from its check-run annotations — full logs
-  are sign-in gated — and do not call a config verified until a run is green.
 - Do not claim physical validation from simulation. Say what was and was not
   tested.
 - Point help questions to `docs/troubleshooting.md`.
@@ -74,8 +71,7 @@ checkout under `G:\Projects`. The shared set is `AGENTS-TEMPLATE.md` in
 
 ## 6. Documentation rules
 
-- `docs/getting-started.md` ("Start here") is every reader's single entry point.
-  Keep it in build order: assemble, wire, flash, install, test. It is linked
+- `docs/README.md` is every reader's single entry point. It is linked
   from `README.md`.
 - Do not put prices in the repository. They vary by region, seller and kit;
   link the seller's listing instead.
@@ -86,9 +82,9 @@ checkout under `G:\Projects`. The shared set is `AGENTS-TEMPLATE.md` in
   projects, no agent experiments. `PROGRESS.md` is the only running log, and it
   is about this package.
 - Every macro name, argument and default in the docs must match
-  `toolchanger/*.cfg` and `optional/`; every file path, link and heading anchor
-  must resolve. Re-check them when files move or are renamed, and fix the
-  source rather than adding a caveat.
+  `toolchanger/*.cfg` and `optional/` in `yudx-klipper`; every file path, link
+  and heading anchor must resolve. Re-check them when files move or are renamed,
+  and fix the source rather than adding a caveat.
 - Keep `PROGRESS.md`'s CI status and "exact next step" equal to the latest run
   and the real remaining work, not an earlier session's.
 

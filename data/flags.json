@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Single source of truth for every generator input: the CLI flag, the guided web form field, and the GitHub Actions workflow input. Add a flag here and regenerate all three consumers; never edit them by hand. ``id`` names the flag on the command line; ``dest`` names the ``Catalog.resolve`` parameter it feeds.",
+  "description": "Single source of truth for every generator input: the CLI flag, the guided web form field, and the GitHub Actions workflow input. Add a flag here and regenerate all three consumers; never edit them by hand. ``id`` names the flag on the command line; ``dest`` names the ``Catalog.resolve`` parameter it feeds.\n\nYUDX is the default mode: every generated config is a machine-only printer.cfg for yudx-klipper's configure.py --from-config. The extruder, hotend fan, part fans, and LEDs come from yudx-klipper's toolchanger/, not from this generator.",
   "flags": [
     {
       "id": "printer",
@@ -10,7 +10,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": true,
-      "help": "Printer family: flying gantry (fixed bed) or moving bed (rising bed)."
+      "help": "YUDX printer family: yudx_corexy (flying gantry, CoreXY) or yudx_monolith (single belt, Monolith)."
     },
     {
       "id": "revision",
@@ -98,24 +98,17 @@
       "help": "Firmware option; blank uses the variant default."
     },
     {
-      "id": "toolhead",
-      "dest": "toolhead",
+      "id": "carriage",
+      "dest": "carriage",
       "type": "choice",
-      "default": null,
-      "choices": [],
+      "default": "none",
+      "choices": [
+        "none",
+        "tool-lite"
+      ],
       "form_step": 3,
       "actions_input": true,
-      "help": "Toolhead electronics board, or none for traditional wiring."
-    },
-    {
-      "id": "toolhead-variant",
-      "dest": "toolhead_variant",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Toolhead board driver version; blank uses the default."
+      "help": "Carriage board: direct wiring (none) or Fly Tool-Lite CAN (tool-lite)."
     },
     {
       "id": "connection",
@@ -129,7 +122,7 @@
       ],
       "form_step": 0,
       "actions_input": true,
-      "help": "Toolhead data link: auto picks the first supported connection."
+      "help": "Toolhead data link: auto picks the first supported connection (Tool-Lite CAN only)."
     },
     {
       "id": "can-adapter",
@@ -139,77 +132,7 @@
       "choices": [],
       "form_step": 0,
       "actions_input": true,
-      "help": "USB-to-CAN adapter when the mainboard has no native CAN bus."
-    },
-    {
-      "id": "toolhead-design",
-      "dest": "toolhead_design",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Mechanical toolhead design; defaults to the design's standard parts."
-    },
-    {
-      "id": "extruder",
-      "dest": "extruder",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Extruder component; default is the design's first supported option."
-    },
-    {
-      "id": "hotend",
-      "dest": "hotend",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Hotend component; default is the design's first supported option."
-    },
-    {
-      "id": "motor",
-      "dest": "motor",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Extruder motor; default is the design's standard motor."
-    },
-    {
-      "id": "fans",
-      "dest": "fans",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Part-cooling fan setup; default is the design's typical configuration."
-    },
-    {
-      "id": "hotend-fan",
-      "dest": "hotend_fan",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "Hotend cooling fan size; default is chosen by the toolhead design."
-    },
-    {
-      "id": "rgb",
-      "dest": "rgb",
-      "type": "choice",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": true,
-      "help": "RGB/neopixel chain; default is the design's typical count."
+      "help": "USB-to-CAN adapter when the mainboard has no native CAN bus (Tool-Lite only)."
     },
     {
       "id": "probe",
@@ -345,120 +268,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": false,
-      "help": "Z motor count: 2/3/4 on the moving bed, 4 on the flying gantry."
-    },
-    {
-      "id": "xy-drive",
-      "dest": "xy_drive",
-      "type": "choice",
-      "default": null,
-      "choices": [
-        "ab",
-        "awd"
-      ],
-      "form_step": 1,
-      "actions_input": false,
-      "help": "XY motors: ab (two) or awd (four, generic_cartesian kinematics)."
-    },
-    {
-      "id": "gantry-corners",
-      "dest": "gantry_corners",
-      "type": "text",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "QGL gantry corners as x,y;x,y."
-    },
-    {
-      "id": "z-positions",
-      "dest": "z_positions",
-      "type": "text",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Z-tilt motor positions as x,y;x,y;..."
-    },
-    {
-      "id": "level-points",
-      "dest": "level_points",
-      "type": "text",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Leveling probe points as x,y;..."
-    },
-    {
-      "id": "z-rotation-distance",
-      "dest": "z_rotation_distance",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Z rotation distance in mm per revolution."
-    },
-    {
-      "id": "z-gear-ratio",
-      "dest": "z_gear_ratio",
-      "type": "text",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Z gear ratio such as 80:16, or none to omit it."
-    },
-    {
-      "id": "max-velocity",
-      "dest": "max_velocity",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Printer max_velocity override in mm/s."
-    },
-    {
-      "id": "max-accel",
-      "dest": "max_accel",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Printer max_accel override in mm/s^2."
-    },
-    {
-      "id": "max-z-velocity",
-      "dest": "max_z_velocity",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Printer max_z_velocity override in mm/s."
-    },
-    {
-      "id": "max-z-accel",
-      "dest": "max_z_accel",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Printer max_z_accel override in mm/s^2."
-    },
-    {
-      "id": "square-corner-velocity",
-      "dest": "square_corner_velocity",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Printer square_corner_velocity override in mm/s."
+      "help": "Z motor count: 4 for YUDX (four Z motors on the flying gantry or Monolith)."
     },
     {
       "id": "x-motor",
@@ -544,16 +354,6 @@
       "help": "Bed heater rating in W; blank uses the typical value for the bed size."
     },
     {
-      "id": "hotend-watts",
-      "dest": "hotend_watts",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Hotend heater cartridge rating in W; blank assumes 100 W."
-    },
-    {
       "id": "psu-voltage",
       "dest": "psu_voltage",
       "type": "choice",
@@ -574,7 +374,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": false,
-      "help": "Mains supply id for the AC bed parts and PSU input."
+      "help": "Mains supply id for the AC bed parts and the PSU input."
     },
     {
       "id": "enclosed",
@@ -643,7 +443,7 @@
       ],
       "form_step": 1,
       "actions_input": false,
-      "help": "Filament diameter in mm for [extruder]."
+      "help": "Filament diameter in mm."
     },
     {
       "id": "frame-outer-x",
@@ -706,8 +506,8 @@
       "help": "Measured clear internal frame height Z in mm."
     },
     {
-      "id": "rail-travel-x",
-      "dest": "rail_travel_x",
+      "id": "frame-rail-x",
+      "dest": "frame_rail_x",
       "type": "number",
       "default": null,
       "choices": [],
@@ -716,8 +516,8 @@
       "help": "Usable X linear-rail travel in mm."
     },
     {
-      "id": "rail-travel-y",
-      "dest": "rail_travel_y",
+      "id": "frame-rail-y",
+      "dest": "frame_rail_y",
       "type": "number",
       "default": null,
       "choices": [],
@@ -726,8 +526,8 @@
       "help": "Usable Y linear-rail travel in mm."
     },
     {
-      "id": "gantry-x",
-      "dest": "gantry_x",
+      "id": "frame-gantry-x",
+      "dest": "frame_gantry_x",
       "type": "number",
       "default": null,
       "choices": [],
@@ -736,8 +536,8 @@
       "help": "Measured X gantry extrusion cut length in mm."
     },
     {
-      "id": "gantry-y",
-      "dest": "gantry_y",
+      "id": "frame-gantry-y",
+      "dest": "frame_gantry_y",
       "type": "number",
       "default": null,
       "choices": [],
@@ -746,50 +546,8 @@
       "help": "Measured Y gantry extrusion cut length in mm."
     },
     {
-      "id": "toolhead-width",
-      "dest": "toolhead_width",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Measured toolhead carriage width in mm."
-    },
-    {
-      "id": "toolhead-depth",
-      "dest": "toolhead_depth",
-      "type": "number",
-      "default": null,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Measured toolhead carriage depth in mm."
-    },
-    {
-      "id": "toolhead-clearance",
-      "dest": "toolhead_clearance",
-      "type": "text",
-      "default": [],
-      "choices": [],
-      "append": true,
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Per-toolhead clearance as name,left,right,front,back[,height] in mm."
-    },
-    {
-      "id": "chamber-item",
-      "dest": "chamber_item",
-      "type": "text",
-      "default": [],
-      "choices": [],
-      "append": true,
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Chamber equipment envelope as name,wall,width,depth,height[,qty] in mm."
-    },
-    {
-      "id": "extrusion-width",
-      "dest": "extrusion_width",
+      "id": "frame-extrusion-width",
+      "dest": "frame_extrusion_width",
       "type": "number",
       "default": null,
       "choices": [],
@@ -906,29 +664,6 @@
       "form_step": 0,
       "actions_input": false,
       "help": "Output directory."
-    },
-    {
-      "id": "yudx",
-      "dest": "yudx",
-      "type": "flag",
-      "default": false,
-      "choices": [],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Generate a machine-only config for YUDX toolchanger integration (no extruder/toolhead sections)."
-    },
-    {
-      "id": "yudx-carriage",
-      "dest": "yudx_carriage",
-      "type": "choice",
-      "default": "none",
-      "choices": [
-        "none",
-        "tool-lite"
-      ],
-      "form_step": 0,
-      "actions_input": false,
-      "help": "Carriage board: direct wiring (none) or Fly Tool-Lite CAN (tool-lite)."
     }
   ]
 }

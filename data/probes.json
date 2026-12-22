@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Probe/sensor definitions used by the generator. Offsets are starting values; measure them on the printer.",
+  "description": "Probe/sensor definitions for YUDX builds. Offsets are starting values; measure them on the printer.",
   "probes": [
     {
       "id": "inductive",

@@ -1,16 +1,15 @@
-﻿#!/usr/bin/env python3
-"""Generate Klipper configuration bundles for CoreXY printers.
+#!/usr/bin/env python3
+"""Generate Klipper configuration bundles for YUDX toolchanger builds.
 
 Examples:
     python generate.py --list
-    python generate.py --printer flying_gantry --revision r2_d --bed 300 \
-        --board octopus_v1_1 --out out/my-printer
+    python generate.py --kinematics corexy --bed 300 --board octopus_v1_1 --out out/my-yudx
+    python generate.py --kinematics monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-yudx-tl
     python generate.py --matrix --out out/matrix
 """
 
 from __future__ import annotations
 
-import re
 import argparse
 import hashlib
 import json
@@ -18,32 +17,19 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from corexycfg import __version__
-from corexycfg.flags import FLAGS
-from corexycfg.model import Catalog, ConfigError, awd_needs_toolhead
+from yudxcfg import __version__
+from yudxcfg.flags import FLAGS
+from yudxcfg.model import Catalog, ConfigError
 
 # Bump only when the manifest layout changes in a way that can break a reader.
 MANIFEST_SCHEMA_VERSION = 1
-from corexycfg.render import (
-    render_firmware_md,
-    render_frame_fit_md,
-    render_macros_cfg,
-    render_wiring_md,
-    render_printer_cfg,
-    render_verify_md,
-)
-from corexycfg.validate import validate_config
+
+from yudxcfg.render import render_macros_cfg, render_printer_cfg
+from yudxcfg.validate import validate_config
 
 
 class CorexyArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser that accepts coordinate pairs starting with a minus sign.
-
-    ``--z-positions "-66,190;486,190"`` is a value, but argparse only recognises
-    plain negative numbers, so on Python 3.12 and older it takes the token for an
-    option and fails with "expected one argument". Measured corners and Z
-    positions routinely start below zero, so treat any single-dash token with a
-    comma in it as a value.
-    """
+    """ArgumentParser that accepts coordinate pairs starting with a minus sign."""
 
     def _parse_optional(self, arg_string):
         if arg_string.startswith("-") and not arg_string.startswith("--") and "," in arg_string:
@@ -53,22 +39,17 @@ class CorexyArgumentParser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     parser = CorexyArgumentParser(
-        description="Generate CoreXY / Klipper printer.cfg bundles from verified board and geometry data.",
+        description="Generate YUDX Klipper printer.cfg bundles from verified board and geometry data.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--version", action="version", version=f"corexy-config-gen {__version__}")
+    parser.add_argument("--version", action="version", version=f"yudx-klipper-config-gen {__version__}")
     _add_flag_arguments(parser)
     return parser
 
 
 def _add_flag_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add every non-meta flag from data/flags.json to the argument parser.
-
-    ``version`` is handled separately because it uses ``action="version"``.
-    Every other flag is declared once in data/flags.json and reproduced here,
-    so argparse, the guided web form and the Actions workflow stay in step.
-    """
+    """Add every non-meta flag from data/flags.json to the argument parser."""
     for flag_id, spec in FLAGS.items():
         if flag_id == "version":
             continue
@@ -87,76 +68,30 @@ def _add_flag_arguments(parser: argparse.ArgumentParser) -> None:
 def show_catalog(catalog: Catalog) -> None:
     print("Printers:")
     for printer_id, printer in catalog.printers.items():
-        revisions = ", ".join(printer["revisions"][i]["id"] for i in range(len(printer["revisions"])))
+        revisions = ", ".join(r["id"] for r in printer["revisions"])
         beds = ", ".join(catalog.bed_options(printer_id))
-        print(f"  {printer_id:12} {printer['name']:16} revisions: {revisions} | beds: {beds}")
+        print(f"  {printer_id:16} {printer['name']:20} revisions: {revisions} | beds: {beds}")
     print("\nBoards:")
     for board_id, board in catalog.boards.items():
-        print(f"  {board_id:20} {board['name']} [{board['confidence']}]")
-        for variant in board["variants"]:
-            firmwares = ", ".join(f["id"] for f in board["firmware_options"])
-            print(f"      variant {variant['id']:10} firmware options: {firmwares}")
-    print("\nToolheads:")
-    for toolhead_id, toolhead in catalog.toolheads.items():
-        variants = catalog.toolhead_variant_options(toolhead_id)
-        suffix = f" variants: {', '.join(variants)}" if variants else ""
-        print(
-            f"  {toolhead_id:30} {toolhead['manufacturer']:14} {toolhead['name']:26} "
-            f"connections: {', '.join(toolhead['connections'])}{suffix}"
-        )
-    print("\nToolhead designs:")
-    for design_id, design in catalog.designs.items():
-        print(f"  {design_id:22} {design['name']:22} by {design['designer']}")
-    print("\nComponents:")
-    for kind in ("extruders", "hotends", "motors", "fans", "hotend_fans", "rgb"):
-        print(f"  {kind:10}: {', '.join(catalog.component_options(kind))}")
-    print("\nMotion motors (X, Y, Z):")
-    for motor_id, motor in catalog.motion_motors.items():
-        print(f"  {motor_id:24} {motor['name']} | {motor['rated_current']} A")
-    print("\nCAN adapters (USB-to-CAN, for mainboards without native CAN):")
+        print(f"  {board_id:24} {board['name']} [{board['confidence']}]")
+    print("\nProbes: " + ", ".join(catalog.probe_options()))
+    print("\nCAN adapters:")
     for adapter_id, adapter in catalog.can_adapters.items():
         print(f"  {adapter_id:22} {adapter['manufacturer']} {adapter['name']} ({adapter['mcu']})")
-    print("\nProbes: " + ", ".join(catalog.probe_options()))
-    print("\nBed thermistors (for the [heater_bed] sensor_type):")
-    for thermistor_id, thermistor in catalog.thermistors.items():
-        print(f"  {thermistor_id:16} {thermistor['sensor_type']}")
-    print("\nMains supplies (for the AC bed parts and the PSU input):")
-    for mains_id, mains in catalog.mains.items():
-        print(f"  {mains_id:14} {mains['label']}")
-    print("\nMachines (imported catalog, listed only - not a generation input):")
-    for machine_id, machine in catalog.machines.items():
-        boards = len(machine["mainboards"])
-        shared = "pins" if machine["has_pins"] else "no pins"
-        print(
-            f"  {machine_id:36} {machine['maker']} {machine['model']}"
-            f" | {machine['kinematics']}"
-            f" {machine['xy_motors']}XY/{machine['z_motors']}Z"
-            f" | {machine['klipper_status']}"
-            f" | {boards} board{'s' if boards != 1 else ''}"
-            f" | {shared}"
-        )
 
 
 def _manifest_assumptions(selection) -> dict:
-    """Data the bundle relied on at build time, kept for later audits."""
-    toolhead = selection.toolhead or {}
-    adxl = ((toolhead.get("pins") or {}).get("adxl") or {})
     return {
-        "toolhead_accelerometer": (
-            {"chip": adxl.get("chip"), "axes_map": adxl.get("axes_map") or "x,y,z"}
-            if adxl
-            else None
-        )
+        "carriage": selection.carriage,
+        "connection": selection.connection,
     }
 
 
 ROOT = Path(__file__).resolve().parent
-# Kept in step with tools/clone_klipper.sh; a manifest names the Klipper it was checked against.
 KLIPPER_PINNED = "e6c3e65fd583f2759f60dbec20a559e45d08fbd3"
 
 
 def data_digest() -> str:
-    """Hash the catalog files so a manifest can name the data it was built from."""
     digest = hashlib.sha256()
     for path in sorted((ROOT / "data").glob("*.json")):
         digest.update(path.name.encode("utf-8"))
@@ -169,8 +104,6 @@ def data_digest() -> str:
 def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
     config = render_printer_cfg(selection, generated_on)
     macros = render_macros_cfg(selection, generated_on)
-    # Validate both files together: bed mesh and the starter macros moved out of
-    # printer.cfg, but Klipper still loads them through the include.
     report = validate_config(config + ("\n" + macros if macros else ""), selection)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -179,20 +112,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
     if macros:
         macros_path.write_text(macros, encoding="utf-8")
     elif macros_path.exists():
-        # Regenerating with --no-starters must not leave a stale include target.
         macros_path.unlink()
-    (out_dir / "FIRMWARE.md").write_text(render_firmware_md(selection), encoding="utf-8")
-    (out_dir / "WIRING_AND_BOM.md").write_text(render_wiring_md(selection), encoding="utf-8")
-    (out_dir / "VERIFY.md").write_text(
-        render_verify_md(selection, str(out_dir)), encoding="utf-8"
-    )
-    frame_report = render_frame_fit_md(selection)
-    frame_path = out_dir / "FRAME_FIT.md"
-    if frame_report:
-        frame_path.write_text(frame_report, encoding="utf-8")
-    elif frame_path.exists():
-        # Regenerating without frame measurements must not leave a stale report.
-        frame_path.unlink()
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "generator_version": __version__,
@@ -203,7 +123,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "revision": selection.revision["id"],
             "bed_mm": selection.bed,
             "z_motors": selection.z_motors,
-            "xy_drive": selection.xy_drive,
+            "kinematics": selection.kinematics,
             "build_area_mm": {
                 "x": selection.build_x,
                 "y": selection.build_y,
@@ -214,10 +134,8 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "board": selection.board["id"],
             "variant": selection.variant["id"],
             "firmware": selection.firmware["id"],
-            "toolhead": selection.toolhead["id"] if selection.toolhead else None,
-            "toolhead_variant": selection.toolhead_variant["id"] if selection.toolhead_variant else None,
+            "carriage": selection.carriage,
             "connection": selection.connection,
-            "wiring": selection.wiring,
             "can_adapter": selection.can_adapter["id"] if selection.can_adapter else None,
             "starters": selection.starters,
             "homing": {
@@ -238,7 +156,6 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "bed_soak": selection.bed_soak,
             "power": {
                 "bed": {"type": selection.bed_power, "watts": selection.bed_watts},
-                "hotend_watts": selection.hotend_watts,
                 "psu_voltage": selection.psu_voltage,
                 "mains": (selection.mains or {}).get("id"),
                 "enclosed": selection.enclosed,
@@ -258,35 +175,10 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
                 "rail_y": selection.frame_rail_y,
                 "gantry_x": selection.frame_gantry_x,
                 "gantry_y": selection.frame_gantry_y,
-                "toolhead_width": selection.frame_toolhead_width,
-                "toolhead_depth": selection.frame_toolhead_depth,
-                "toolheads": selection.frame_toolhead_clearances or [],
-                "chamber_items": selection.frame_chamber_items or [],
                 "extrusion_width": selection.frame_extrusion_width,
                 "margin": selection.frame_margin,
             },
             "geometry": selection.geometry_overrides,
-            "machine": selection.defaults_overrides,
-            "motion_motors": {
-                axis: (
-                    {"id": "custom", "rated_current": selection.motion_ratings[axis]}
-                    if axis in selection.motion_ratings
-                    else {"id": selection.motion_motors[axis]["id"]}
-                )
-                for axis in ("x", "y", "z")
-            },
-            "toolhead_design": selection.design["id"] if selection.design else None,
-            "components": {
-                "bed_thermistor": (
-                    selection.bed_thermistor["id"] if selection.bed_thermistor else None
-                ),
-                "extruder": selection.extruder["id"] if selection.extruder else None,
-                "hotend": selection.hotend["id"] if selection.hotend else None,
-                "motor": selection.motor["id"] if selection.motor else None,
-                "fans": selection.fans["id"] if selection.fans else None,
-            "hotend_fan": selection.hotend_fan["id"] if selection.hotend_fan else None,
-                "rgb": selection.rgb["id"] if selection.rgb else None,
-            },
         },
         "assumptions": _manifest_assumptions(selection),
         "pin_data_confidence": selection.board["confidence"],
@@ -313,17 +205,9 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         args.board,
         args.variant,
         args.firmware,
-        args.toolhead,
-        args.toolhead_variant,
+        args.carriage,
         args.connection,
         args.can_adapter,
-        args.toolhead_design,
-        args.extruder,
-        args.hotend,
-        args.motor,
-        args.fans,
-        args.hotend_fan,
-        args.rgb,
         args.build_x,
         args.build_y,
         args.build_z,
@@ -341,20 +225,14 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         args.z_endstop_y,
         args.bed_soak,
         z_motors=args.z_motors,
-        xy_drive=args.xy_drive,
-        gantry_corners=args.gantry_corners,
-        z_positions=args.z_positions,
-        level_points=args.level_points,
-        z_rotation_distance=args.z_rotation_distance,
-        z_gear_ratio=args.z_gear_ratio,
-        max_velocity=args.max_velocity,
-        max_accel=args.max_accel,
-        max_z_velocity=args.max_z_velocity,
-        max_z_accel=args.max_z_accel,
-        square_corner_velocity=args.square_corner_velocity,
+        motor_x=args.x_motor,
+        motor_y=args.y_motor,
+        motor_z=args.z_motor,
+        rated_x=args.x_rated_current,
+        rated_y=args.y_rated_current,
+        rated_z=args.z_rated_current,
         bed_power=args.bed_power,
         bed_watts=args.bed_watts,
-        hotend_watts=args.hotend_watts,
         psu_voltage=args.psu_voltage,
         mains=args.mains,
         enclosed=args.enclosed,
@@ -363,39 +241,25 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         bed_thermistor=args.bed_thermistor,
         xy_pulley=args.xy_pulley,
         filament=args.filament,
-        motor_x=args.x_motor,
-        motor_y=args.y_motor,
-        motor_z=args.z_motor,
-        rated_x=args.x_rated_current,
-        rated_y=args.y_rated_current,
-        rated_z=args.z_rated_current,
         frame_outer_x=args.frame_outer_x,
         frame_outer_y=args.frame_outer_y,
         frame_outer_z=args.frame_outer_z,
         frame_inner_x=args.frame_inner_x,
         frame_inner_y=args.frame_inner_y,
         frame_inner_z=args.frame_inner_z,
-        frame_rail_x=args.rail_travel_x,
-        frame_rail_y=args.rail_travel_y,
-        frame_gantry_x=args.gantry_x,
-        frame_gantry_y=args.gantry_y,
-        frame_toolhead_width=args.toolhead_width,
-        frame_toolhead_depth=args.toolhead_depth,
-        frame_toolhead_clearances=args.toolhead_clearance,
-        frame_chamber_items=args.chamber_item,
-        frame_extrusion_width=args.extrusion_width,
+        frame_rail_x=args.frame_rail_x,
+        frame_rail_y=args.frame_rail_y,
+        frame_gantry_x=args.frame_gantry_x,
+        frame_gantry_y=args.frame_gantry_y,
+        frame_extrusion_width=args.frame_extrusion_width,
         frame_margin=args.frame_margin,
-        yudx=args.yudx,
-        yudx_carriage=args.yudx_carriage,
     )
-
 
 
 DIAG_PLACEHOLDERS = {"REPLACE_WITH_X_DIAG_PIN", "REPLACE_WITH_Y_DIAG_PIN"}
 
 
 def _manifest_override(value, default):
-    """Keep a recorded override, but drop values that are just the default."""
     if value is None or value == "":
         return None
     if default is not None and str(value) == str(default):
@@ -404,7 +268,6 @@ def _manifest_override(value, default):
 
 
 def _manifest_present(block: dict, key: str):
-    """Read an optional manifest key, preserving an explicit empty override."""
     return block[key] if key in block else None
 
 
@@ -418,7 +281,6 @@ def read_manifest(path: Path) -> dict:
 
 
 def _motion_choice(block: dict, axis: str) -> tuple[str | None, str | None]:
-    """Read one axis's motor id or custom rating from a manifest block."""
     entry = block.get(axis) or {}
     if entry.get("id") == "custom":
         return None, entry.get("rated_current")
@@ -441,18 +303,9 @@ def selection_from_manifest(
     frame_rail_y: str | None = None,
     frame_gantry_x: str | None = None,
     frame_gantry_y: str | None = None,
-    frame_toolhead_width: str | None = None,
-    frame_toolhead_depth: str | None = None,
-    frame_toolhead_clearances: list[str] | None = None,
-    frame_chamber_items: list[str] | None = None,
     frame_extrusion_width: str | None = None,
     frame_margin: str | None = None,
 ):
-    """Rebuild a selection from a bundle's manifest.json.
-
-    The geometry flags replace the coordinates the manifest recorded, so a
-    measured frame can be applied without retyping the rest of the selection.
-    """
     version = manifest.get("schema_version")
     if version != MANIFEST_SCHEMA_VERSION:
         raise ConfigError(
@@ -463,8 +316,6 @@ def selection_from_manifest(
     if not isinstance(selection, dict):
         raise ConfigError("manifest has no selection block; regenerate the bundle")
     build = selection.get("build_area_mm") or {}
-    # Only pass travel limits back when the bundle overrode them; passing the
-    # preset values would look like a custom build area and rescale QGL/Z-tilt.
     overridden = bool(selection.get("build_overridden"))
     homing = selection.get("homing") or {}
     pins = selection.get("probe_pins") or {}
@@ -481,7 +332,6 @@ def selection_from_manifest(
     power = selection.get("power") or {}
     bed_power = (power.get("bed") or {}).get("type")
     bed_watts = (power.get("bed") or {}).get("watts")
-    hotend_watts = power.get("hotend_watts")
     psu_voltage = power.get("psu_voltage")
     mains = power.get("mains")
     enclosed = bool(power.get("enclosed"))
@@ -499,17 +349,9 @@ def selection_from_manifest(
         selection.get("board"),
         selection.get("variant"),
         selection.get("firmware"),
-        selection.get("toolhead"),
-        selection.get("toolhead_variant"),
+        selection.get("carriage"),
         selection.get("connection"),
-        selection.get("can_adapter"),
-        selection.get("toolhead_design"),
-        components.get("extruder"),
-        components.get("hotend"),
-        components.get("motor"),
-        components.get("fans"),
-        components.get("hotend_fan"),
-        components.get("rgb"),
+        components.get("can_adapter"),
         build.get("x") if overridden else None,
         build.get("y") if overridden else None,
         build.get("z") if overridden else None,
@@ -527,19 +369,6 @@ def selection_from_manifest(
         switch.get("y") or None,
         selection.get("bed_soak"),
         z_motors=selection.get("z_motors"),
-        xy_drive=selection.get("xy_drive"),
-        gantry_corners=gantry_corners
-        or ";".join(geometry.get("gantry_corners") or [])
-        or None,
-        z_positions=z_positions or ";".join(geometry.get("z_positions") or []) or None,
-        level_points=level_points or ";".join(geometry.get("points") or []) or None,
-        z_rotation_distance=_manifest_present(machine, "z_rotation_distance"),
-        z_gear_ratio=_manifest_present(machine, "z_gear_ratio"),
-        max_velocity=_manifest_present(machine, "max_velocity"),
-        max_accel=_manifest_present(machine, "max_accel"),
-        max_z_velocity=_manifest_present(machine, "max_z_velocity"),
-        max_z_accel=_manifest_present(machine, "max_z_accel"),
-        square_corner_velocity=_manifest_present(machine, "square_corner_velocity"),
         motor_x=motor_x,
         motor_y=motor_y,
         motor_z=motor_z,
@@ -548,7 +377,6 @@ def selection_from_manifest(
         rated_z=rated_z,
         bed_power=bed_power,
         bed_watts=bed_watts,
-        hotend_watts=hotend_watts,
         psu_voltage=psu_voltage,
         mains=mains,
         enclosed=enclosed,
@@ -587,26 +415,6 @@ def selection_from_manifest(
         frame_gantry_y=(
             frame_gantry_y if frame_gantry_y is not None else frame.get("gantry_y")
         ),
-        frame_toolhead_width=(
-            frame_toolhead_width
-            if frame_toolhead_width is not None
-            else frame.get("toolhead_width")
-        ),
-        frame_toolhead_depth=(
-            frame_toolhead_depth
-            if frame_toolhead_depth is not None
-            else frame.get("toolhead_depth")
-        ),
-        frame_toolhead_clearances=(
-            frame_toolhead_clearances
-            if frame_toolhead_clearances is not None
-            else frame.get("toolheads")
-        ),
-        frame_chamber_items=(
-            frame_chamber_items
-            if frame_chamber_items is not None
-            else frame.get("chamber_items")
-        ),
         frame_extrusion_width=(
             frame_extrusion_width
             if frame_extrusion_width is not None
@@ -615,49 +423,41 @@ def selection_from_manifest(
         frame_margin=(
             frame_margin if frame_margin is not None else frame.get("margin")
         ),
-        yudx=selection.get("yudx", False),
-        yudx_carriage=selection.get("yudx_carriage", "none"),
+        carriage=selection.get("carriage", "none"),
+        connection=selection.get("connection"),
+        can_adapter_id=components.get("can_adapter"),
     )
 
+
 def matrix_selections(catalog: Catalog):
-    """Yield the selections used by ``--matrix``: every printer, revision,
-    bed size, board, firmware option and XY drive the hardware supports."""
     for printer_id, printer in catalog.printers.items():
         for revision in printer["revisions"]:
             for bed in printer["sizes"]:
                 for board_id in catalog.boards:
                     board = catalog.boards[board_id]
-                    has_awd_slots = {"x1", "y1"} <= set(board["pins"])
-                    drives = [
-                        drive["id"]
-                        for drive in printer.get("xy_drives", [{"id": "ab"}])
-                        if drive["id"] == "ab" or has_awd_slots
-                    ]
                     for firmware in board["firmware_options"]:
-                        for drive in drives:
-                            toolhead = {}
-                            if drive == "awd" and awd_needs_toolhead(board):
-                                # The second X and Y motors take the E sockets, so the
-                                # extruder has to move to a toolhead board. A USB
-                                # board needs no CAN adapter, so it suits every board.
-                                toolhead = {
-                                    "toolhead_id": "btt_ebb_sb2209_usb",
-                                    "connection": "usb",
-                                }
-                            yield catalog.resolve(
+                        for carriage in ("none", "tool-lite"):
+                            yield (
                                 printer_id,
                                 revision["id"],
                                 bed,
                                 board_id,
                                 board["variants"][0]["id"],
                                 firmware["id"],
-                                xy_drive=drive,
-                                **toolhead,
+                                carriage,
+                                None,
+                                None,
                             )
 
 
-# Flags that describe the selection. With --from-manifest the manifest owns
-# them, so passing one would be silently ignored; reject the mix instead.
+def rejected_with_manifest(args: argparse.Namespace, parser: argparse.ArgumentParser) -> list[str]:
+    ignored = []
+    for dest, flag in SELECTION_FLAGS:
+        if getattr(args, dest) != parser.get_default(dest):
+            ignored.append(flag)
+    return ignored
+
+
 SELECTION_FLAGS = (
     ("printer", "--printer"),
     ("revision", "--revision"),
@@ -665,37 +465,13 @@ SELECTION_FLAGS = (
     ("board", "--board"),
     ("variant", "--variant"),
     ("firmware", "--firmware"),
-    ("toolhead", "--toolhead"),
-    ("toolhead_variant", "--toolhead-variant"),
+    ("carriage", "--carriage"),
     ("connection", "--connection"),
     ("can_adapter", "--can-adapter"),
-    ("toolhead_design", "--toolhead-design"),
-    ("extruder", "--extruder"),
-    ("hotend", "--hotend"),
-    ("motor", "--motor"),
-    ("x_motor", "--x-motor"),
-    ("y_motor", "--y-motor"),
-    ("z_motor", "--z-motor"),
-    ("x_rated_current", "--x-rated-current"),
-    ("y_rated_current", "--y-rated-current"),
-    ("z_rated_current", "--z-rated-current"),
-    ("bed_power", "--bed-power"),
-    ("bed_watts", "--bed-watts"),
-    ("hotend_watts", "--hotend-watts"),
-    ("psu_voltage", "--psu-voltage"),
-    ("mains", "--mains"),
-    ("enclosed", "--enclosed"),
-    ("chamber_temp", "--chamber-temp"),
-    ("xy_motor_mount", "--xy-motor-mount"),
-    ("bed_thermistor", "--bed-thermistor"),
-    ("xy_pulley", "--xy-pulley"),
-    ("filament", "--filament"),
-    ("fans", "--fans"),
-    ("hotend_fan", "--hotend-fan"),
-    ("rgb", "--rgb"),
     ("build_x", "--build-x"),
     ("build_y", "--build-y"),
     ("build_z", "--build-z"),
+    ("no_starters", "--no-starters"),
     ("probe", "--probe"),
     ("probe_pin", "--probe-pin"),
     ("probe_control_pin", "--probe-control-pin"),
@@ -709,27 +485,35 @@ SELECTION_FLAGS = (
     ("z_endstop_y", "--z-endstop-y"),
     ("bed_soak", "--bed-soak"),
     ("z_motors", "--z-motors"),
-    ("xy_drive", "--xy-drive"),
-    ("z_rotation_distance", "--z-rotation-distance"),
-    ("z_gear_ratio", "--z-gear-ratio"),
-    ("max_velocity", "--max-velocity"),
-    ("max_accel", "--max-accel"),
-    ("max_z_velocity", "--max-z-velocity"),
-    ("max_z_accel", "--max-z-accel"),
-    ("square_corner_velocity", "--square-corner-velocity"),
-    ("no_starters", "--no-starters"),
-    ("yudx", "--yudx"),
-    ("yudx_carriage", "--yudx-carriage"),
+    ("x_motor", "--x-motor"),
+    ("y_motor", "--y-motor"),
+    ("z_motor", "--z-motor"),
+    ("x_rated_current", "--x-rated-current"),
+    ("y_rated_current", "--y-rated-current"),
+    ("z_rated_current", "--z-rated-current"),
+    ("bed_power", "--bed-power"),
+    ("bed_watts", "--bed-watts"),
+    ("psu_voltage", "--psu-voltage"),
+    ("mains", "--mains"),
+    ("enclosed", "--enclosed"),
+    ("chamber_temp", "--chamber-temp"),
+    ("xy_motor_mount", "--xy-motor-mount"),
+    ("bed_thermistor", "--bed-thermistor"),
+    ("xy_pulley", "--xy-pulley"),
+    ("filament", "--filament"),
+    ("frame_outer_x", "--frame-outer-x"),
+    ("frame_outer_y", "--frame-outer-y"),
+    ("frame_outer_z", "--frame-outer-z"),
+    ("frame_inner_x", "--frame-inner-x"),
+    ("frame_inner_y", "--frame-inner-y"),
+    ("frame_inner_z", "--frame-inner-z"),
+    ("frame_rail_x", "--frame-rail-x"),
+    ("frame_rail_y", "--frame-rail-y"),
+    ("frame_gantry_x", "--frame-gantry-x"),
+    ("frame_gantry_y", "--frame-gantry-y"),
+    ("frame_extrusion_width", "--frame-extrusion-width"),
+    ("frame_margin", "--frame-margin"),
 )
-
-
-def rejected_with_manifest(args: argparse.Namespace, parser: argparse.ArgumentParser) -> list[str]:
-    """Selection flags the user passed that --from-manifest would ignore."""
-    return [
-        flag
-        for dest, flag in SELECTION_FLAGS
-        if getattr(args, dest) != parser.get_default(dest)
-    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -745,160 +529,79 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.matrix and args.from_manifest:
             raise ConfigError(
-                "--matrix and --from-manifest cannot be combined: --matrix "
-                "generates every combination, --from-manifest rebuilds one bundle"
+                "--matrix and --from-manifest cannot be combined"
             )
         if args.matrix and args.import_config:
             raise ConfigError(
-                "--matrix and --import-config cannot be combined: --matrix "
-                "generates every combination, --import-config reads one existing config"
+                "--matrix and --import-config cannot be combined"
             )
-        if args.from_manifest and args.import_config:
-            raise ConfigError(
-                "--from-manifest and --import-config cannot be combined: both "
-                "rebuild one bundle from an existing source"
-            )
-        if args.matrix and args.strict:
-            raise ConfigError(
-                "--strict checks one bundle; use --fail-on-errors with --matrix"
-            )
+
         if args.matrix:
-            root = Path(args.out)
-            count = 0
-            had_errors = False
-            for selection in matrix_selections(catalog):
-                manifest = write_bundle(
-                    selection, root / selection.slug, generated_on
-                )
-                errors = manifest["validation"]["errors"]
-                if errors:
-                    had_errors = True
-                    print(
-                        f"ERROR {selection.slug}: {'; '.join(errors)}",
-                        file=sys.stderr,
+            out_dir = Path(args.out)
+            failures = 0
+            for selection_args in matrix_selections(catalog):
+                try:
+                    selection = catalog.resolve(*selection_args)
+                    write_bundle(
+                        selection,
+                        out_dir / selection.slug,
+                        generated_on,
                     )
-                count += 1
-            print(f"Generated {count} bundles in {root}")
-            return 1 if had_errors and args.fail_on_errors else 0
+                except ConfigError as exc:
+                    failures += 1
+                    print(f"REJECTED {selection_args[0]}/{selection_args[3]}/{selection_args[2]}: {exc}", file=sys.stderr)
+            if failures:
+                print(f"{failures} matrix combinations rejected", file=sys.stderr)
+                return 1
+            print(f"Matrix bundles written to {out_dir}")
+            return 0
 
         if args.from_manifest:
+            selection = selection_from_manifest(catalog, read_manifest(Path(args.from_manifest)))
             ignored = rejected_with_manifest(args, parser)
             if ignored:
-                raise ConfigError(
-                    f"--from-manifest reads the selection from the manifest, so "
-                    f"{', '.join(ignored)} would be ignored; drop "
-                    f"{'them' if len(ignored) > 1 else 'it'}. Only --out, "
-                    "--gantry-corners, --z-positions, --level-points and the frame "
-                    "measurements apply"
+                print(
+                    "Ignoring flags with --from-manifest: "
+                    + ", ".join(sorted(ignored)),
+                    file=sys.stderr,
                 )
-            manifest_payload = read_manifest(Path(args.from_manifest))
-            selection = selection_from_manifest(
-                catalog,
-                manifest_payload,
-                gantry_corners=args.gantry_corners,
-                z_positions=args.z_positions,
-                level_points=args.level_points,
-                frame_outer_x=args.frame_outer_x,
-                frame_outer_y=args.frame_outer_y,
-                frame_outer_z=args.frame_outer_z,
-                frame_inner_x=args.frame_inner_x,
-                frame_inner_y=args.frame_inner_y,
-                frame_inner_z=args.frame_inner_z,
-                frame_rail_x=args.rail_travel_x,
-                frame_rail_y=args.rail_travel_y,
-                frame_gantry_x=args.gantry_x,
-                frame_gantry_y=args.gantry_y,
-                frame_toolhead_width=args.toolhead_width,
-                frame_toolhead_depth=args.toolhead_depth,
-                frame_toolhead_clearances=args.toolhead_clearance,
-                frame_chamber_items=args.chamber_item,
-                frame_extrusion_width=args.extrusion_width,
-                frame_margin=args.frame_margin,
-            )
-            out_dir = Path(args.out)
-            if args.out == parser.get_default("out"):
-                out_dir = out_dir / selection.slug
         elif args.import_config:
-            ignored = rejected_with_manifest(args, parser)
-            if ignored:
-                raise ConfigError(
-                    f"--import-config reads the selection from an existing "
-                    f"printer.cfg, so {', '.join(ignored)} would be ignored; "
-                    f"drop {'them' if len(ignored) > 1 else 'it'}. Only --out "
-                    "applies"
-                )
-            from corexycfg.ingest import (
-                parse_config,
-                summarize,
-                board_match_summary,
-                identify_board,
-                geometry_hints,
-                probe_hints,
-                selection_from_imported_config,
-            )
-
-            imported = parse_config(args.import_config)
-            print(f"Imported {args.import_config}")
-            print(f"  {summarize(imported)}")
-            print(f"  {board_match_summary(imported, catalog)}")
-            hints = geometry_hints(imported)
-            if hints:
-                print(f"  geometry: {hints}")
-            phints = probe_hints(imported)
-            if phints:
-                print(f"  probe/homing: {phints}")
-
-            match = identify_board(imported, catalog)
-            if match is not None:
-                selection, notes = selection_from_imported_config(catalog, imported)
-                for key, value in notes.items():
-                    print(f"  {key}: {value}")
-                out_dir = Path(args.out)
-                if args.out == parser.get_default("out"):
-                    out_dir = out_dir / selection.slug
-                manifest = write_bundle(selection, out_dir, generated_on)
-                print(f"  wrote bundle for {selection.name} to {out_dir}")
-                report = manifest["validation"]
-                print(f"  errors: {len(report['errors'])}  warnings: {len(report['warnings'])}")
-            else:
-                print("  (no bundle: board could not be identified from stepper pins)")
-            for section in imported.sections:
-                print(f"  section [{section}]")
-            if imported.parse_errors:
-                print(f"  parse errors: {len(imported.parse_errors)}", file=sys.stderr)
-            return 0
+            raise ConfigError("--import-config not yet implemented")
         else:
             selection = resolve_args(catalog, args)
-            out_dir = Path(args.out)
-        manifest = write_bundle(selection, out_dir, generated_on)
-    except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        if args.explain:
-            payload = json.dumps(exc.as_dict(), sort_keys=True)
-            print(f"reason: {payload}", file=sys.stderr)
-        return 2
 
-    report = manifest["validation"]
-    print(f"Wrote bundle for {selection.name}")
-    print(f"  output: {out_dir}")
-    print(f"  errors: {len(report['errors'])}  warnings: {len(report['warnings'])}")
-    for error in report["errors"]:
-        print(f"  ERROR: {error}", file=sys.stderr)
-    for warning in report["warnings"]:
-        print(f"  warning: {warning}")
-    print(f"  user input still required: {', '.join(report['required_input'])}")
-    if args.strict:
-        config = (out_dir / "printer.cfg").read_text(encoding="utf-8")
-        missing = sorted(set(re.findall(r"REPLACE_WITH[A-Z_]*", config)))
-        if missing:
-            print(
-                f"ERROR {out_dir.name}: still needs {', '.join(missing)}",
-                file=sys.stderr,
-            )
+        report = validate_config(
+            render_printer_cfg(selection, generated_on)
+            + "\n"
+            + render_macros_cfg(selection, generated_on),
+            selection,
+        )
+        out_dir = Path(args.out)
+        manifest = write_bundle(selection, out_dir, generated_on)
+
+        print(f"Wrote bundle for {selection.name}")
+        print(f"  output: {out_dir}")
+        print(f"  errors: {len(report.errors)}  warnings: {len(report.warnings)}")
+        if report.required_input:
+            print("  user input still required: " + ", ".join(report.required_input))
+        if report.errors:
+            for error in report.errors:
+                print(f"  ERROR: {error}", file=sys.stderr)
             return 1
-    return 1 if report["errors"] and args.fail_on_errors else 0
+        if args.strict and report.required_input:
+            print("  STRICT: unresolved placeholders remain", file=sys.stderr)
+            return 1
+        if report.warnings:
+            for warning in report.warnings:
+                print(f"  warning: {warning}")
+        return 0
+
+    except ConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        if args.explain:
+            print(json.dumps(exc.as_dict(), indent=2, sort_keys=True))
+        return 2
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
