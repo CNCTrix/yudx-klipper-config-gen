@@ -12,7 +12,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - `generate.py` CLI entry point; `yudxcfg/` package with `model.py`, `render.py`,
   `validate.py`, `geometry.py`, `ingest.py`, `flags.py`; all hardware data in
   `data/*.json`
-- Browser-based generator via Pyodide in `docs/` — runs entirely in the browser
+- Browser-based generator via pure JavaScript in `docs/app.js` — all hardware
+  data embedded, works entirely offline in the browser (no Pyodide, no server)
 - GitHub Pages serves `/docs/` for the web form
 - GPL-3.0
 
@@ -26,9 +27,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   `[heater_fan hotend_fan]`, `[fan]`, `[neopixel]` sections — those come from
   the user's toolchanger config generator
 - **`--carriage none|tool-lite`**: direct wiring vs Fly Tool-Lite CAN
-- **`docs/` folder**: browser-based guided form running via Pyodide — users can
-  build a config entirely in the browser at
-  `https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html`
+- **`docs/` folder**: browser-based guided form (`docs/index.html` + `docs/app.js`)
+  — users can build a `printer.cfg` entirely in the browser at
+  `https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html`; works on
+  desktop and mobile, offline after load
 - **CI**: `test.yml` runs unit tests on push; `live-smoke.yml` checks deployed
   files return HTTP 200 daily
 
@@ -38,11 +40,15 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - Generator manually verified: produces machine-only `printer.cfg` with no
   `[extruder]` section, `[include toolchanger/*.cfg]` comment, YUDX-specific
   user input instructions
-- Web form tested: Pyodide loads, catalog resolves, config generates in browser
+- Web form tested: `docs/app.js` loads in browser, all config sections generate
+  correctly (mcu, printer, steppers x/y/z0-z3, heater_bed, probe, controller
+  fan, idle_timeout, quad_gantry_level, safe_z_home, G32, PARK), no undefined
+  variables; download produces valid `printer.cfg`
 - Nothing has run on a physical printer; this is a config generator only
 
 ## Exact next step
 
-None — initial implementation complete. Enable GitHub Pages for
-`docs/` folder in repo settings to make the web form live at
-`https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html`.
+Verify the deployed web form at
+`https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html` loads and
+generates a config on desktop and mobile; enable GitHub Pages for `docs/` if not
+already live.
