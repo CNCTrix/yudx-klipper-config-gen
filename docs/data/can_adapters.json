@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "description": "USB-to-CAN adapters for YUDX Tool-Lite builds when the mainboard has no native CAN bus.",
+  "adapters": [
+    {
+      "id": "btt_u2c_v2_1",
+      "manufacturer": "BigTreeTech",
+      "name": "U2C V2.1",
+      "mcu": "STM32F072"
+    },
+    {
+      "id": "fly_utoc_1",
+      "manufacturer": "Mellow (FLY)",
+      "name": "FLY-UTOC 1",
+      "mcu": "RP2040"
+    },
+    {
+      "id": "fly_utoc_3",
+      "manufacturer": "Mellow (FLY)",
+      "name": "FLY-UTOC 3",
+      "mcu": "RP2040"
+    },
+    {
+      "id": "fysetc_ucan",
+      "manufacturer": "FYSETC",
+      "name": "UCAN",
+      "mcu": "RP2040"
+    },
+    {
+      "id": "isik_pican",
+      "manufacturer": "Isik's Tech",
+      "name": "PiCAN",
+      "mcu": "STM32F072"
+    },
+    {
+      "id": "isik_toquecan",
+      "manufacturer": "Isik's Tech",
+      "name": "ToqueCAN",
+      "mcu": "STM32F072"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+name: Live smoke test
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 0 * * *'  # daily
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Pages files return HTTP 200
+        run: |
+          for url in \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/app.js" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/styles.css" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/sw.js" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/printers.json" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/boards.json" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/probes.json" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/flags.json" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/__init__.py" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/flags.py" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/model.py" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/render.py" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/validate.py" \
+            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/generate.py"
+          do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+            if [ "$code" != "200" ]; then
+              echo "FAIL: $url returned $code"
+              exit 1
+            fi
+            echo "OK: $url"
+          done

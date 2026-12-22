@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "description": "Mains supply IDs for AC bed parts and PSU input.",
+  "mains": [
+    {
+      "id": "na_120_60",
+      "label": "North America 120V 60Hz",
+      "voltage": 120,
+      "frequency": 60
+    },
+    {
+      "id": "na_240_60",
+      "label": "North America 240V 60Hz",
+      "voltage": 240,
+      "frequency": 60
+    },
+    {
+      "id": "eu_230_50",
+      "label": "Europe 230V 50Hz",
+      "voltage": 230,
+      "frequency": 50
+    },
+    {
+      "id": "jp_100_50",
+      "label": "Japan 100V 50Hz",
+      "voltage": 100,
+      "frequency": 50
+    },
+    {
+      "id": "jp_100_60",
+      "label": "Japan 100V 60Hz",
+      "voltage": 100,
+      "frequency": 60
+    },
+    {
+      "id": "tw_110_60",
+      "label": "Taiwan 110V 60Hz",
+      "voltage": 110,
+      "frequency": 60
+    },
+    {
+      "id": "kr_220_60",
+      "label": "Korea 220V 60Hz",
+      "voltage": 220,
+      "frequency": 60
+    },
+    {
+      "id": "br_127_60",
+      "label": "Brazil 127V 60Hz",
+      "voltage": 127,
+      "frequency": 60
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "description": "Bed and hotend thermistors for YUDX builds.",
+  "thermistors": [
+    {
+      "id": "generic_3950",
+      "sensor_type": "generic_3950",
+      "max_temp_c": 300
+    },
+    {
+      "id": "epcos_104gt2",
+      "sensor_type": "epcos_104gt-2",
+      "max_temp_c": 300
+    },
+    {
+      "id": "tiny_mfy_28",
+      "sensor_type": "tiny_mfy_28",
+      "max_temp_c": 300
+    }
+  ]
+}

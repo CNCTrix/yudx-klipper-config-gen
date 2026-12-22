@@ -1,0 +1,669 @@
+{
+  "schema_version": 1,
+  "description": "Single source of truth for every generator input: the CLI flag, the guided web form field, and the GitHub Actions workflow input. Add a flag here and regenerate all three consumers; never edit them by hand. ``id`` names the flag on the command line; ``dest`` names the ``Catalog.resolve`` parameter it feeds.\n\nMachine-only mode is the default: every generated config is a machine-only printer.cfg. The extruder, hotend fan, part fans, and LEDs come from your toolchanger's config generator, not from this generator.",
+  "flags": [
+    {
+      "id": "printer",
+      "dest": "printer",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": true,
+      "help": "Printer family: yudx_corexy (flying gantry, CoreXY) or yudx_monolith (single belt, Monolith)."
+    },
+    {
+      "id": "revision",
+      "dest": "revision",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": true,
+      "help": "Board revision for the selected printer family."
+    },
+    {
+      "id": "bed",
+      "dest": "bed",
+      "type": "choice",
+      "default": null,
+      "choices": [
+        "250",
+        "300",
+        "350",
+        "custom"
+      ],
+      "form_step": 1,
+      "actions_input": true,
+      "help": "Bed size preset, or custom for any millimetre value."
+    },
+    {
+      "id": "build-x",
+      "dest": "build_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Build width X in mm; blank uses the bed size."
+    },
+    {
+      "id": "build-y",
+      "dest": "build_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Build depth Y in mm; blank uses the bed size."
+    },
+    {
+      "id": "build-z",
+      "dest": "build_z",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Build height Z in mm; blank uses the printer profile."
+    },
+    {
+      "id": "board",
+      "dest": "board",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 2,
+      "actions_input": true,
+      "help": "Mainboard model; determines pins, drivers, CAN and firmware."
+    },
+    {
+      "id": "variant",
+      "dest": "variant",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "Mainboard version; blank uses the default variant."
+    },
+    {
+      "id": "firmware",
+      "dest": "firmware",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "Firmware option; blank uses the variant default."
+    },
+    {
+      "id": "carriage",
+      "dest": "carriage",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        "none",
+        "tool-lite"
+      ],
+      "form_step": 3,
+      "actions_input": true,
+      "help": "Carriage board: direct wiring (none) or Fly Tool-Lite CAN (tool-lite)."
+    },
+    {
+      "id": "connection",
+      "dest": "connection",
+      "type": "choice",
+      "default": "auto",
+      "choices": [
+        "auto",
+        "can",
+        "usb"
+      ],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "Toolhead data link: auto picks the first supported connection (Tool-Lite CAN only)."
+    },
+    {
+      "id": "can-adapter",
+      "dest": "can_adapter",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "USB-to-CAN adapter when the mainboard has no native CAN bus (Tool-Lite only)."
+    },
+    {
+      "id": "probe",
+      "dest": "probe",
+      "type": "choice",
+      "default": "inductive",
+      "choices": [],
+      "form_step": 5,
+      "actions_input": true,
+      "help": "Probe or sensor type for Z homing."
+    },
+    {
+      "id": "probe-pin",
+      "dest": "probe_pin",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override the probe sensor pin."
+    },
+    {
+      "id": "probe-control-pin",
+      "dest": "probe_control_pin",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override the BLTouch control pin."
+    },
+    {
+      "id": "probe-x-offset",
+      "dest": "probe_x_offset",
+      "type": "number",
+      "default": "0",
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Probe X offset in mm from the nozzle."
+    },
+    {
+      "id": "probe-y-offset",
+      "dest": "probe_y_offset",
+      "type": "number",
+      "default": "25.0",
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Probe Y offset in mm from the nozzle."
+    },
+    {
+      "id": "xy-homing",
+      "dest": "xy_homing",
+      "type": "choice",
+      "default": "endstop",
+      "choices": [
+        "endstop",
+        "sensorless"
+      ],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "X/Y homing: physical endstops or TMC StallGuard sensorless."
+    },
+    {
+      "id": "z-homing",
+      "dest": "z_homing",
+      "type": "choice",
+      "default": "probe",
+      "choices": [
+        "probe",
+        "endstop"
+      ],
+      "form_step": 5,
+      "actions_input": true,
+      "help": "Z homing: the selected probe, or a physical Z endstop."
+    },
+    {
+      "id": "xy-diag-x",
+      "dest": "xy_diag_x",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "X driver DIAG pin for sensorless homing."
+    },
+    {
+      "id": "xy-diag-y",
+      "dest": "xy_diag_y",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": true,
+      "help": "Y driver DIAG pin for sensorless homing."
+    },
+    {
+      "id": "z-endstop-x",
+      "dest": "z_endstop_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured X of the physical Z endstop in mm."
+    },
+    {
+      "id": "z-endstop-y",
+      "dest": "z_endstop_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured Y of the physical Z endstop in mm."
+    },
+    {
+      "id": "bed-soak",
+      "dest": "bed_soak",
+      "type": "number",
+      "default": "120",
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Bed heat soak in PRINT_START, in seconds; 0 disables."
+    },
+    {
+      "id": "z-motors",
+      "dest": "z_motors",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Z motor count: 4 (four Z motors on the flying gantry or Monolith)."
+    },
+    {
+      "id": "x-motor",
+      "dest": "x_motor",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "X motion motor id for the rated-current check."
+    },
+    {
+      "id": "y-motor",
+      "dest": "y_motor",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Y motion motor id for the rated-current check."
+    },
+    {
+      "id": "z-motor",
+      "dest": "z_motor",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Z motion motor id for the rated-current check."
+    },
+    {
+      "id": "x-rated-current",
+      "dest": "x_rated_current",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Custom X motor rated current in A from its label."
+    },
+    {
+      "id": "y-rated-current",
+      "dest": "y_rated_current",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Custom Y motor rated current in A from its label."
+    },
+    {
+      "id": "z-rated-current",
+      "dest": "z_rated_current",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Custom Z motor rated current in A from its label."
+    },
+    {
+      "id": "bed-power",
+      "dest": "bed_power",
+      "type": "choice",
+      "default": "dc",
+      "choices": [
+        "dc",
+        "ac"
+      ],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Bed heater supply: dc (24 V through the board) or ac (mains through an SSR)."
+    },
+    {
+      "id": "bed-watts",
+      "dest": "bed_watts",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Bed heater rating in W; blank uses the typical value for the bed size."
+    },
+    {
+      "id": "psu-voltage",
+      "dest": "psu_voltage",
+      "type": "choice",
+      "default": "24",
+      "choices": [
+        "24",
+        "48"
+      ],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Motor supply voltage: 24 or 48 for a mainboard with an HV driver input."
+    },
+    {
+      "id": "mains",
+      "dest": "mains",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Mains supply id for the AC bed parts and the PSU input."
+    },
+    {
+      "id": "enclosed",
+      "dest": "enclosed",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "The printer lives in an enclosure."
+    },
+    {
+      "id": "chamber-temp",
+      "dest": "chamber_temp",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Peak chamber air temperature around the X/Y motors in \u00b0C."
+    },
+    {
+      "id": "xy-motor-mount",
+      "dest": "xy_motor_mount",
+      "type": "choice",
+      "default": "chamber",
+      "choices": [
+        "chamber",
+        "outside"
+      ],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Where the X/Y motors sit: inside the chamber or outside it."
+    },
+    {
+      "id": "bed-thermistor",
+      "dest": "bed_thermistor",
+      "type": "choice",
+      "default": null,
+      "choices": [],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Bed thermistor id for the [heater_bed] sensor_type."
+    },
+    {
+      "id": "xy-pulley",
+      "dest": "xy_pulley",
+      "type": "choice",
+      "default": "",
+      "choices": [
+        "16",
+        "20"
+      ],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "XY pulley teeth: 16 or 20."
+    },
+    {
+      "id": "filament",
+      "dest": "filament",
+      "type": "choice",
+      "default": "1.75",
+      "choices": [
+        "1.75",
+        "2.85"
+      ],
+      "form_step": 1,
+      "actions_input": false,
+      "help": "Filament diameter in mm."
+    },
+    {
+      "id": "frame-outer-x",
+      "dest": "frame_outer_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured frame outer width in mm."
+    },
+    {
+      "id": "frame-outer-y",
+      "dest": "frame_outer_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured frame outer depth in mm."
+    },
+    {
+      "id": "frame-outer-z",
+      "dest": "frame_outer_z",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured frame outer height in mm."
+    },
+    {
+      "id": "frame-inner-x",
+      "dest": "frame_inner_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured clear frame opening X in mm."
+    },
+    {
+      "id": "frame-inner-y",
+      "dest": "frame_inner_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured clear frame opening Y in mm."
+    },
+    {
+      "id": "frame-inner-z",
+      "dest": "frame_inner_z",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured clear internal frame height Z in mm."
+    },
+    {
+      "id": "frame-rail-x",
+      "dest": "frame_rail_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Usable X linear-rail travel in mm."
+    },
+    {
+      "id": "frame-rail-y",
+      "dest": "frame_rail_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Usable Y linear-rail travel in mm."
+    },
+    {
+      "id": "frame-gantry-x",
+      "dest": "frame_gantry_x",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured X gantry extrusion cut length in mm."
+    },
+    {
+      "id": "frame-gantry-y",
+      "dest": "frame_gantry_y",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Measured Y gantry extrusion cut length in mm."
+    },
+    {
+      "id": "frame-extrusion-width",
+      "dest": "frame_extrusion_width",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Frame extrusion profile width in mm."
+    },
+    {
+      "id": "frame-margin",
+      "dest": "frame_margin",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Clearance at each bed edge in the frame fit check."
+    },
+    {
+      "id": "no-starters",
+      "dest": "no_starters",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Omit starter macros and calibration sections."
+    },
+    {
+      "id": "matrix",
+      "dest": "matrix",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Generate every valid printer/revision/bed/board/firmware combination."
+    },
+    {
+      "id": "fail-on-errors",
+      "dest": "fail_on_errors",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Exit non-zero if generated configs fail structural validation."
+    },
+    {
+      "id": "strict",
+      "dest": "strict",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Exit non-zero while the bundle still contains REPLACE_WITH values."
+    },
+    {
+      "id": "explain",
+      "dest": "explain",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Print a machine-readable reason when a selection is rejected."
+    },
+    {
+      "id": "list",
+      "dest": "list",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "List available printers, boards and options."
+    },
+    {
+      "id": "version",
+      "dest": "version",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Print the generator version and exit."
+    },
+    {
+      "id": "from-manifest",
+      "dest": "from_manifest",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Rebuild a bundle from its manifest.json instead of passing options."
+    },
+    {
+      "id": "import-config",
+      "dest": "import_config",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Read an existing printer.cfg via the lenient config parser and propose a selection that reproduces it."
+    },
+    {
+      "id": "out",
+      "dest": "out",
+      "type": "text",
+      "default": "out",
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Output directory."
+    }
+  ]
+}

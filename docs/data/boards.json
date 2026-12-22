@@ -1,0 +1,463 @@
+{
+  "schema_version": 1,
+  "description": "Mainboard pin maps for YUDX builds. Derived from Voron Design templates and Klipper generic configs. See docs/RESEARCH.md for provenance.",
+  "boards": [
+    {
+      "id": "octopus_v1_1",
+      "name": "BigTreeTech Octopus V1.1",
+      "confidence": "verified",
+      "sources": [
+        "reference/klipper-octopus-v1.1.cfg",
+        "reference/yudx-corexy-octopus.cfg",
+        "reference/yudx-monolith-octopus.cfg"
+      ],
+      "firmware_options": [
+        {
+          "id": "f446_12mhz",
+          "label": "STM32F446, 32KiB bootloader, 12MHz crystal",
+          "mcu": "STM32F446",
+          "bootloader": "32KiB",
+          "clock": "12MHz",
+          "note": "Some Octopus V1.1 boards ship an STM32F429 instead. Check the chip marking; F429 needs an 8MHz clock reference.",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 12
+        },
+        {
+          "id": "f429_8mhz",
+          "label": "STM32F429, 32KiB bootloader, 8MHz crystal",
+          "mcu": "STM32F429",
+          "bootloader": "32KiB",
+          "clock": "8MHz",
+          "note": "Only if the MCU marking actually says STM32F429.",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 8
+        }
+      ],
+      "driver": {
+        "type": "tmc2209",
+        "mode": "uart",
+        "sense_resistor": {
+          "default": "0.110"
+        },
+        "run_current": {
+          "xy": "0.8",
+          "z": "0.8",
+          "e": "0.5"
+        },
+        "extra": {
+          "interpolate": "false",
+          "stealthchop_threshold": "0"
+        }
+      },
+      "pins": {
+        "x": {
+          "step_pin": "PF13",
+          "dir_pin": "!PF12",
+          "enable_pin": "!PF14",
+          "endstop_pin": "PG6",
+          "driver_pin": "PC4"
+        },
+        "y": {
+          "step_pin": "PG0",
+          "dir_pin": "!PG1",
+          "enable_pin": "!PF15",
+          "endstop_pin": "PG9",
+          "driver_pin": "PD11"
+        },
+        "z0": {
+          "step_pin": "PF11",
+          "dir_pin": "!PG3",
+          "enable_pin": "!PG5",
+          "endstop_pin": "PG10",
+          "driver_pin": "PC6"
+        },
+        "z1": {
+          "step_pin": "PG4",
+          "dir_pin": "PC1",
+          "enable_pin": "!PA0",
+          "driver_pin": "PC7"
+        },
+        "z2": {
+          "step_pin": "PF9",
+          "dir_pin": "!PF10",
+          "enable_pin": "!PG2",
+          "driver_pin": "PF2"
+        },
+        "z3": {
+          "step_pin": "PC13",
+          "dir_pin": "PF0",
+          "enable_pin": "!PF1",
+          "driver_pin": "PE4"
+        },
+        "e": {
+          "step_pin": "PE2",
+          "dir_pin": "PE3",
+          "enable_pin": "!PD4",
+          "driver_pin": "PE1",
+          "heater_pin": "PA2",
+          "sensor_pin": "PF4"
+        },
+        "bed": {
+          "heater_pin": "PB13",
+          "sensor_pin": "PC4"
+        },
+        "controller_fan_pin": "PC5",
+        "caselight_pin": null,
+        "fan_pin": null,
+        "hotend_fan_pin": null,
+        "probe_pin": "PA0",
+        "can": {
+          "native": false
+        },
+        "supply": {
+          "driver_hv": false
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "Default"
+        }
+      ]
+    },
+    {
+      "id": "octopus_pro_v1_0",
+      "name": "BigTreeTech Octopus Pro V1.0",
+      "confidence": "verified",
+      "sources": [
+        "reference/klipper-octopus-pro-v1.0.cfg",
+        "reference/yudx-corexy-octopus-pro.cfg",
+        "reference/yudx-monolith-octopus-pro.cfg"
+      ],
+      "firmware_options": [
+        {
+          "id": "f446_12mhz",
+          "label": "STM32F446, 32KiB bootloader, 12MHz crystal",
+          "mcu": "STM32F446",
+          "bootloader": "32KiB",
+          "clock": "12MHz",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 12
+        },
+        {
+          "id": "f429_8mhz",
+          "label": "STM32F429, 32KiB bootloader, 8MHz crystal",
+          "mcu": "STM32F429",
+          "bootloader": "32KiB",
+          "clock": "8MHz",
+          "note": "Only if the MCU marking actually says STM32F429.",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 8
+        },
+        {
+          "id": "f765_25mhz",
+          "label": "STM32F765, 32KiB bootloader, 25MHz crystal",
+          "mcu": "STM32F765",
+          "bootloader": "32KiB",
+          "clock": "25MHz",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 25
+        }
+      ],
+      "driver": {
+        "type": "tmc2209",
+        "mode": "uart",
+        "sense_resistor": {
+          "default": "0.110"
+        },
+        "run_current": {
+          "xy": "0.8",
+          "z": "0.8",
+          "e": "0.5"
+        },
+        "extra": {
+          "interpolate": "false",
+          "stealthchop_threshold": "0"
+        }
+      },
+      "pins": {
+        "x": {
+          "step_pin": "PF13",
+          "dir_pin": "!PF12",
+          "enable_pin": "!PF14",
+          "endstop_pin": "PG6",
+          "driver_pin": "PC4"
+        },
+        "y": {
+          "step_pin": "PG0",
+          "dir_pin": "!PG1",
+          "enable_pin": "!PF15",
+          "endstop_pin": "PG9",
+          "driver_pin": "PD11"
+        },
+        "z0": {
+          "step_pin": "PF11",
+          "dir_pin": "!PG3",
+          "enable_pin": "!PG5",
+          "endstop_pin": "PG10",
+          "driver_pin": "PC6"
+        },
+        "z1": {
+          "step_pin": "PG4",
+          "dir_pin": "PC1",
+          "enable_pin": "!PA0",
+          "driver_pin": "PC7"
+        },
+        "z2": {
+          "step_pin": "PF9",
+          "dir_pin": "!PF10",
+          "enable_pin": "!PG2",
+          "driver_pin": "PF2"
+        },
+        "z3": {
+          "step_pin": "PC13",
+          "dir_pin": "PF0",
+          "enable_pin": "!PF1",
+          "driver_pin": "PE4"
+        },
+        "e": {
+          "step_pin": "PE2",
+          "dir_pin": "PE3",
+          "enable_pin": "!PD4",
+          "driver_pin": "PE1",
+          "heater_pin": "PA2",
+          "sensor_pin": "PF4"
+        },
+        "bed": {
+          "heater_pin": "PB13",
+          "sensor_pin": "PC4"
+        },
+        "controller_fan_pin": "PC5",
+        "caselight_pin": null,
+        "fan_pin": null,
+        "hotend_fan_pin": null,
+        "probe_pin": "PA0",
+        "can": {
+          "native": false
+        },
+        "supply": {
+          "driver_hv": false
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "Default"
+        }
+      ]
+    },
+    {
+      "id": "spider_v2_2",
+      "name": "Fysetc Spider v2.2",
+      "confidence": "verified",
+      "sources": [
+        "reference/klipper-spider-v2.2.cfg",
+        "reference/yudx-corexy-spider.cfg",
+        "reference/yudx-monolith-spider.cfg"
+      ],
+      "firmware_options": [
+        {
+          "id": "f446_12mhz",
+          "label": "STM32F446, 32KiB bootloader, 12MHz crystal",
+          "mcu": "STM32F446",
+          "bootloader": "32KiB",
+          "clock": "12MHz",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 12
+        }
+      ],
+      "driver": {
+        "type": "tmc2209",
+        "mode": "uart",
+        "sense_resistor": {
+          "default": "0.110"
+        },
+        "run_current": {
+          "xy": "0.8",
+          "z": "0.8",
+          "e": "0.5"
+        },
+        "extra": {
+          "interpolate": "false",
+          "stealthchop_threshold": "0"
+        }
+      },
+      "pins": {
+        "x": {
+          "step_pin": "PF13",
+          "dir_pin": "!PF12",
+          "enable_pin": "!PF14",
+          "endstop_pin": "PG6",
+          "driver_pin": "PC4"
+        },
+        "y": {
+          "step_pin": "PG0",
+          "dir_pin": "!PG1",
+          "enable_pin": "!PF15",
+          "endstop_pin": "PG9",
+          "driver_pin": "PD11"
+        },
+        "z0": {
+          "step_pin": "PF11",
+          "dir_pin": "!PG3",
+          "enable_pin": "!PG5",
+          "endstop_pin": "PG10",
+          "driver_pin": "PC6"
+        },
+        "z1": {
+          "step_pin": "PG4",
+          "dir_pin": "PC1",
+          "enable_pin": "!PA0",
+          "driver_pin": "PC7"
+        },
+        "z2": {
+          "step_pin": "PF9",
+          "dir_pin": "!PF10",
+          "enable_pin": "!PG2",
+          "driver_pin": "PF2"
+        },
+        "z3": {
+          "step_pin": "PC13",
+          "dir_pin": "PF0",
+          "enable_pin": "!PF1",
+          "driver_pin": "PE4"
+        },
+        "e": {
+          "step_pin": "PE2",
+          "dir_pin": "PE3",
+          "enable_pin": "!PD4",
+          "driver_pin": "PE1",
+          "heater_pin": "PA2",
+          "sensor_pin": "PF4"
+        },
+        "bed": {
+          "heater_pin": "PB13",
+          "sensor_pin": "PC4"
+        },
+        "controller_fan_pin": "PC5",
+        "caselight_pin": null,
+        "fan_pin": null,
+        "hotend_fan_pin": null,
+        "probe_pin": "PA0",
+        "can": {
+          "native": false
+        },
+        "supply": {
+          "driver_hv": false
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "Default"
+        }
+      ]
+    },
+    {
+      "id": "manta_m8p_v1_1",
+      "name": "BigTreeTech Manta M8P V1.1",
+      "confidence": "verified",
+      "sources": [
+        "reference/klipper-manta-m8p-v1.1.cfg",
+        "reference/yudx-corexy-manta.cfg",
+        "reference/yudx-monolith-manta.cfg"
+      ],
+      "firmware_options": [
+        {
+          "id": "f446_32mhz",
+          "label": "STM32F446, 32KiB bootloader, 32MHz crystal",
+          "mcu": "STM32F446",
+          "bootloader": "32KiB",
+          "clock": "32MHz",
+          "bootloader_offset_kib": 32,
+          "clock_mhz": 32
+        }
+      ],
+      "driver": {
+        "type": "tmc2240",
+        "mode": "spi_bus",
+        "sense_resistor": "0.075",
+        "run_current": {
+          "xy": "0.8",
+          "z": "0.8",
+          "e": "0.5"
+        },
+        "spi_bus": "spi2",
+        "extra": {
+          "interpolate": "false",
+          "stealthchop_threshold": "0"
+        }
+      },
+      "pins": {
+        "x": {
+          "step_pin": "PF13",
+          "dir_pin": "!PF12",
+          "enable_pin": "!PF14",
+          "endstop_pin": "PG6",
+          "driver_pin": "PC4"
+        },
+        "y": {
+          "step_pin": "PG0",
+          "dir_pin": "!PG1",
+          "enable_pin": "!PF15",
+          "endstop_pin": "PG9",
+          "driver_pin": "PD11"
+        },
+        "z0": {
+          "step_pin": "PF11",
+          "dir_pin": "!PG3",
+          "enable_pin": "!PG5",
+          "endstop_pin": "PG10",
+          "driver_pin": "PC6"
+        },
+        "z1": {
+          "step_pin": "PG4",
+          "dir_pin": "PC1",
+          "enable_pin": "!PA0",
+          "driver_pin": "PC7"
+        },
+        "z2": {
+          "step_pin": "PF9",
+          "dir_pin": "!PF10",
+          "enable_pin": "!PG2",
+          "driver_pin": "PF2"
+        },
+        "z3": {
+          "step_pin": "PC13",
+          "dir_pin": "PF0",
+          "enable_pin": "!PF1",
+          "driver_pin": "PE4"
+        },
+        "e": {
+          "step_pin": "PE2",
+          "dir_pin": "PE3",
+          "enable_pin": "!PD4",
+          "driver_pin": "PE1",
+          "heater_pin": "PA2",
+          "sensor_pin": "PF4"
+        },
+        "bed": {
+          "heater_pin": "PB13",
+          "sensor_pin": "PC4"
+        },
+        "controller_fan_pin": "PC5",
+        "caselight_pin": null,
+        "fan_pin": null,
+        "hotend_fan_pin": null,
+        "probe_pin": "PA0",
+        "can": {
+          "native": false
+        },
+        "supply": {
+          "driver_hv": false
+        }
+      },
+      "variants": [
+        {
+          "id": "default",
+          "label": "Default"
+        }
+      ]
+    }
+  ]
+}
