@@ -114,6 +114,8 @@ RESOLVE_FLAGS = {
     "frame_chamber_items": "--chamber-item",
     "frame_extrusion_width": "--extrusion-width",
     "frame_margin": "--frame-margin",
+    "yudx": "--yudx",
+    "yudx_carriage": "--yudx-carriage",
 }
 
 REQUIRED_DATA_KEYS = {

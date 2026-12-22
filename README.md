@@ -348,7 +348,7 @@ Pages, Vercel, or a local `python -m http.server` for testing).
 | Probe/sensing | `--probe`, `--probe-pin`, `--probe-control-pin`, `--probe-x-offset`, `--probe-y-offset` |
 | Homing | `--xy-homing endstop\|sensorless`, `--z-homing endstop\|probe`, `--xy-diag-x`, `--xy-diag-y`, `--z-endstop-x`, `--z-endstop-y` |
 | Power and wiring | `--bed-power ac\|dc`, `--bed-watts`, `--hotend-watts`, `--psu-voltage 24\|48`, `--mains <id>`, `--xy-motor-mount chamber\|outside` |
-| Output/testing | `--list`, `--out`, `--from-manifest`, `--import-config`, `--no-starters`, `--bed-soak`, `--matrix`, `--fail-on-errors`, `--strict`, `--explain`, `--version` |
+| Output/testing | `--list`, `--out`, `--from-manifest`, `--import-config`, `--no-starters`, `--bed-soak`, `--matrix`, `--fail-on-errors`, `--strict`, `--explain`, `--version`, `--yudx`, `--yudx-carriage` |
 
 `--toolhead-clearance` takes `name,left,right,front,back[,height]` in millimetres, measured from the nozzle to each carriage edge with the fans, probe and cable chain fitted; repeat it for each toolhead. `--chamber-item` takes `name,wall,width,depth,height[,quantity]`, where wall is `left`, `right`, `front`, `rear`, `floor`, `ceiling` or `external`; repeat it for a PTC heater, filter, fan, CPAP blower or other equipment. Wall items add their protrusion to the required opening, while external items are recorded but not counted inside the chamber.
 

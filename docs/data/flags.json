@@ -906,6 +906,29 @@
       "form_step": 0,
       "actions_input": false,
       "help": "Output directory."
+    },
+    {
+      "id": "yudx",
+      "dest": "yudx",
+      "type": "flag",
+      "default": false,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Generate a machine-only config for YUDX toolchanger integration (no extruder/toolhead sections)."
+    },
+    {
+      "id": "yudx-carriage",
+      "dest": "yudx_carriage",
+      "type": "choice",
+      "default": "none",
+      "choices": [
+        "none",
+        "tool-lite"
+      ],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Carriage board: direct wiring (none) or Fly Tool-Lite CAN (tool-lite)."
     }
   ]
 }

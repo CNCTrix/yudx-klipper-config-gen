@@ -418,6 +418,19 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             "confirm a physical Z endstop is wired."
         )
 
+    if sel.yudx:
+        warnings.append(
+            "YUDX mode: this is a machine-only config. The extruder, hotend fan, "
+            "part-cooling fan, and RGB LED sections are supplied by yudx-klipper's "
+            "toolchanger/ via configure.py --from-config. Do not add them here."
+        )
+        if sel.yudx_carriage == "tool-lite":
+            warnings.append(
+                "YUDX mode with Tool-Lite carriage: run yudx-klipper's "
+                "configure.py --toolhead-board tool-lite --toolhead <UUID> in "
+                "Step 6 to add the CAN toolhead MCU."
+            )
+
     out: list[str] = [
         "# ===========================================================================",
         "# DRAFT CONFIGURATION - REVIEW EVERY SECTION BEFORE POWERING THE PRINTER",
@@ -467,7 +480,13 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         "# REQUIRED USER INPUT:",
         "#   1. [mcu] serial -> actual /dev/serial/by-id/... entry",
     ])
-    if th:
+    if sel.yudx:
+        out.append("#   2. Run yudx-klipper's inspect_config.py on this printer.cfg")
+        out.append("#      then convert_config.py and configure.py --from-config to build")
+        out.append("#      the toolchanger/ folder (extruder, hotend fan, part fans, LEDs).")
+        out.append("#   3. Copy toolchanger/ next to printer.cfg on the Klipper host.")
+        out.append("#   4. Thermistor types, safe Z home XY, probe offset, PID and rotation distances")
+    elif th:
         if sel.connection == "can":
             out.append(f"#   2. [{mcu}] canbus_uuid -> actual UUID from scripts/canbus_query.py can0")
         else:
@@ -558,6 +577,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)] + ["e"]
     )
     for name in stepper_names:
+        if name == "e" and sel.yudx:
+            continue
         if name == "e":
             out.extend([
                 "[extruder]",
@@ -708,8 +729,15 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             )
         out.append("")
     else:
-        out.extend([
-            "[probe]",
+        if sel.yudx and sel.yudx_carriage == "tool-lite":
+            out.append(
+                "# Probe is on the Tool-Lite carriage; configured by yudx-klipper's "
+                "configure.py --pin PROBE_PIN=... in Step 6."
+            )
+            out.append("")
+        else:
+            out.extend([
+                "[probe]",
             f"pin: {probe_pin}",
             f"x_offset: {sel.probe_settings.x_offset}",
             f"y_offset: {sel.probe_settings.y_offset}",
@@ -728,7 +756,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         _prefix_pin(tp.get("hotend_fan_pin"), mcu)
         if th and tp.get("hotend_fan_pin") else pins.get("hotend_fan_pin")
     )
-    if fan_pin:
+    if fan_pin and not sel.yudx:
         out.extend(["[fan]", f"pin: {fan_pin}", "kick_start_time: 0.5", ""])
         if fans_cfg.get("count", 1) >= 2:
             out.extend([
@@ -737,7 +765,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
                 "# Do not reuse the hotend fan pin.",
                 "",
             ])
-    if hotend_fan_pin:
+    if hotend_fan_pin and not sel.yudx:
         out.append(
             f"# Hotend fan: {hotend_fan_cfg['name']}"
             if hotend_fan_cfg
@@ -761,7 +789,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             "",
         ])
     neopixel = _prefix_pin(tp.get("neopixel_pin"), mcu) if th else None
-    if neopixel and rgb_cfg.get("chain_count"):
+    if neopixel and rgb_cfg.get("chain_count") and not sel.yudx:
         out.extend([
             "[neopixel sb_leds]",
             f"pin: {neopixel}",
@@ -914,6 +942,14 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             "# own file so they can be edited or replaced without touching this one.",
             "[include essential_macros.cfg]",
         ])
+        if sel.yudx:
+            out.extend([
+                "",
+                "# YUDX toolchanger: yudx-klipper's configure.py --from-config generates",
+                "# toolchanger/ with tool_0.cfg through tool_7.cfg. Copy that folder",
+                "# next to printer.cfg and uncomment the include below after Step 6.",
+                "# [include toolchanger/*.cfg]",
+            ])
     else:
         out.extend([
             "# Slicer-specific PRINT_START / PRINT_END macros are intentionally omitted.",

@@ -422,6 +422,11 @@ class Selection:
     bed_thermistor: dict[str, Any] | None = None
     xy_pulley: str = ""
     filament: str = "1.75"
+    # YUDX mode: generate a machine-only config for yudx-klipper integration.
+    # When True, suppress [extruder] and toolhead-specific sections; those come
+    # from yudx-klipper's toolchanger/ via configure.py --from-config.
+    yudx: bool = False
+    yudx_carriage: str = "none"
     hv_roles: list[str] | None = None
     probe: dict[str, Any] | None = None
     probe_pin: str | None = None
@@ -740,6 +745,8 @@ class Catalog:
         bed_thermistor: str | None = None,
         xy_pulley: str | None = None,
         filament: str | None = None,
+        yudx: bool = False,
+        yudx_carriage: str = "none",
         chamber_temp: str | None = None,
         xy_motor_mount: str | None = None,
         frame_outer_x: str | None = None,
@@ -1812,6 +1819,39 @@ class Catalog:
         _number(resolved_probe_x, "probe X offset")
         _number(resolved_probe_y, "probe Y offset")
 
+        if yudx:
+            if printer_id not in ("flying_gantry", "monolith"):
+                raise ConfigError(
+                    f"printer {printer_id!r} is not supported in YUDX mode; "
+                    "choose flying_gantry or monolith",
+                    reason="yudx-printer",
+                    field="printer",
+                    details={"printer": printer_id},
+                )
+            if yudx_carriage not in ("none", "tool-lite"):
+                raise ConfigError(
+                    f"--yudx-carriage must be 'none' or 'tool-lite', got {yudx_carriage!r}",
+                    reason="yudx-carriage",
+                    field="yudx-carriage",
+                    details={"yudx_carriage": yudx_carriage},
+                )
+            if toolhead is not None:
+                compat_warnings.append(
+                    "YUDX mode suppresses toolhead board sections; the toolhead is "
+                    "added by yudx-klipper's configure.py --from-config instead."
+                )
+            if toolhead_design_id is not None:
+                compat_warnings.append(
+                    "YUDX mode suppresses toolhead design sections; the toolchanger "
+                    "files come from yudx-klipper instead."
+                )
+            if yudx_carriage == "tool-lite":
+                compat_warnings.append(
+                    "YUDX mode with Tool-Lite carriage: run yudx-klipper's "
+                    "configure.py --toolhead-board tool-lite --toolhead <UUID> "
+                    "in Step 6 to add the CAN toolhead MCU."
+                )
+
         return Selection(
             printer=printer,
             revision=revision,
@@ -1872,6 +1912,8 @@ class Catalog:
             bed_thermistor=resolved_thermistor,
             xy_pulley=resolved_pulley,
             filament=resolved_filament,
+            yudx=yudx,
+            yudx_carriage=yudx_carriage,
             frame_outer_x=resolved_frame["outer_x"],
             frame_outer_y=resolved_frame["outer_y"],
             frame_outer_z=resolved_frame["outer_z"],

@@ -201,6 +201,11 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
     report.errors.extend(errors)
 
     required = set(REQUIRED_SECTIONS)
+    if selection is not None and selection.yudx:
+        # YUDX mode suppresses toolhead-specific sections; they come from
+        # yudx-klipper's toolchanger/ via configure.py --from-config.
+        required.discard("extruder")
+        required.discard("fan")
     if selection is not None and selection.xy_drive == "awd":
         # Klipper's generic Cartesian kinematics names the rails after carriages,
         # so there are no [stepper_x]/[stepper_y]/[stepper_z] sections.
@@ -230,7 +235,10 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
             selection.probe
             and selection.probe["section"] not in ("none", "sensorless")
             and selection.probe["section"] not in sections
+            and not (selection.yudx and selection.yudx_carriage == "tool-lite")
         ):
+            # With a Tool-Lite carriage, the probe lives on the Tool-Lite MCU;
+            # yudx-klipper's configure.py adds it in Step 6.
             missing.add(selection.probe["section"])
         if selection.homing.z == "probe" and "safe_z_home" not in sections:
             # Probe homing needs a home_xy_position; a physical Z endstop homes in place.

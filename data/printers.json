@@ -295,6 +295,134 @@
         4
       ],
       "short_label": "Fixed gantry, moving bed"
+    },
+    {
+      "id": "monolith",
+      "name": "monolith",
+      "kinematics": "monolith",
+      "leveling": "quad_gantry_level",
+      "z_motors": 4,
+      "short_label": "Monolith",
+      "revisions": [
+        {
+          "id": "original",
+          "label": "Original",
+          "notes": "Standard monolith kinematics with a single belt driving X and Y together."
+        }
+      ],
+      "defaults": {
+        "max_velocity": "300",
+        "max_accel": "3000",
+        "max_z_velocity": "50",
+        "max_z_accel": "350",
+        "square_corner_velocity": "10.0",
+        "xy_rotation_distance": "40",
+        "z_rotation_distance": "40",
+        "z_gear_ratio": "80:16",
+        "microsteps": "32",
+        "full_steps_per_rotation": "200",
+        "extruder_rotation_distance": "22.6789511",
+        "extruder_gear_ratio": "50:10",
+        "xy_homing_speed": "25",
+        "homing_retract_dist": "5",
+        "homing_positive_dir": "true",
+        "z_endstop_position": "-0.5",
+        "z_position_min": "-5",
+        "z_homing_speed": "8",
+        "z_second_homing_speed": "3",
+        "z_homing_retract_dist": "3",
+        "qgl_speed": "100",
+        "qgl_horizontal_move_z": "10",
+        "qgl_retries": "5",
+        "qgl_retry_tolerance": "0.0075",
+        "qgl_max_adjust": "10",
+        "safe_z_speed": "100",
+        "safe_z_hop": "10"
+      },
+      "sizes": {
+        "250": {
+          "xy_max": "250",
+          "z_max": "210",
+          "gantry_corners": [
+            "-60,-10",
+            "310,320"
+          ],
+          "points": [
+            "50,25",
+            "50,175",
+            "200,175",
+            "200,25"
+          ],
+          "park": [
+            "125",
+            "245"
+          ],
+          "x_max": "250",
+          "y_max": "250",
+          "bed_heaters": {
+            "ac_watts": "300",
+            "dc_watts": "250"
+          }
+        },
+        "300": {
+          "xy_max": "300",
+          "z_max": "260",
+          "gantry_corners": [
+            "-60,-10",
+            "360,370"
+          ],
+          "points": [
+            "50,25",
+            "50,225",
+            "250,225",
+            "250,25"
+          ],
+          "park": [
+            "150",
+            "295"
+          ],
+          "x_max": "300",
+          "y_max": "300",
+          "bed_heaters": {
+            "ac_watts": "500",
+            "dc_watts": "360"
+          }
+        },
+        "350": {
+          "xy_max": "350",
+          "z_max": "310",
+          "gantry_corners": [
+            "-60,-10",
+            "410,420"
+          ],
+          "points": [
+            "50,25",
+            "50,275",
+            "300,275",
+            "300,25"
+          ],
+          "park": [
+            "175",
+            "345"
+          ],
+          "x_max": "350",
+          "y_max": "350",
+          "bed_heaters": {
+            "ac_watts": "750",
+            "dc_watts": "490"
+          }
+        }
+      },
+      "xy_drives": [
+        {
+          "id": "ab",
+          "label": "AB motors (2 XY drivers)"
+        }
+      ],
+      "z_motor_options": [
+        4
+      ],
+      "short_label": "Monolith"
     }
   ]
 }

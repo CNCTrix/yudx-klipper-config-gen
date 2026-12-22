@@ -107,7 +107,11 @@ class DataIntegrityTests(unittest.TestCase):
         # catalogue needs one profile per gantry type, not duplicate custom ones.
         for printer_id, printer in self.catalog.printers.items():
             drives = {entry["id"] for entry in printer["xy_drives"]}
-            self.assertEqual(drives, {"ab", "awd"}, printer_id)
+            if printer_id == "monolith":
+                # Monolith uses a single belt driving X and Y together; AWD does not apply.
+                self.assertEqual(drives, {"ab"}, printer_id)
+            else:
+                self.assertEqual(drives, {"ab", "awd"}, printer_id)
             self.assertTrue(printer["short_label"])
             self.assertFalse(printer.get("derive_geometry"), printer_id)
 

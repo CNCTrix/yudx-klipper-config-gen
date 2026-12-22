@@ -385,6 +385,8 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         frame_chamber_items=args.chamber_item,
         frame_extrusion_width=args.extrusion_width,
         frame_margin=args.frame_margin,
+        yudx=args.yudx,
+        yudx_carriage=args.yudx_carriage,
     )
 
 
@@ -613,6 +615,8 @@ def selection_from_manifest(
         frame_margin=(
             frame_margin if frame_margin is not None else frame.get("margin")
         ),
+        yudx=selection.get("yudx", False),
+        yudx_carriage=selection.get("yudx_carriage", "none"),
     )
 
 def matrix_selections(catalog: Catalog):
@@ -714,6 +718,8 @@ SELECTION_FLAGS = (
     ("max_z_accel", "--max-z-accel"),
     ("square_corner_velocity", "--square-corner-velocity"),
     ("no_starters", "--no-starters"),
+    ("yudx", "--yudx"),
+    ("yudx_carriage", "--yudx-carriage"),
 )
 
 
