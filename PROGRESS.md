@@ -55,7 +55,11 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Verification state (2026-12-22)
 
-- Unit tests: 25 tests pass (`python -m unittest discover -s tests`), covering
+- Unit tests CI matrix: on `045176f`, 8 of 9 jobs passed (Ubuntu 3.10/3.11/3.12,
+  Windows 3.10/3.11/3.12, macOS 3.10/3.11); the macOS 3.12 job was cancelled after
+  15 minutes queued — "The job was not acquired by Runner of type hosted even
+  after multiple attempts" (GitHub macOS arm64 capacity, not a test failure).
+- Unit tests: 25 tests pass locally (`python -m unittest discover -s tests`), covering
   machine-only output, CAN-only Tool-Lite, adapter/connection validation, custom
   bed, build overrides, Z motor options, motion motors, frame-fit pass/fail/derive,
   manifest roundtrip and `--no-starters`.
@@ -81,6 +85,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Confirm the `Unit tests` matrix on `045176f` (browser tests and live smoke are
-green there), then spot-check the deployed form on a phone at
+Re-run the `Unit tests` matrix when GitHub has macOS arm64 runner capacity:
+on `045176f` 8 of 9 jobs passed (`ubuntu` 3.10-3.12, `windows` 3.10-3.12,
+`macos` 3.10-3.11); `macos-latest` 3.12 was cancelled after 15 min queued with
+"The job was not acquired by Runner of type hosted even after multiple attempts"
+(runner capacity, not a test failure). Browser tests and live smoke are green.
+Then spot-check the deployed form on a phone at
 `https://cnctrix.github.io/yudx-klipper-config-gen/`.
