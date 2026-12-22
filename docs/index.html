@@ -1,209 +1,111 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>YUDX Klipper Config Gen</title>
-    <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YUDX Klipper Config Gen</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+h1 { color: #2c3e50; }
+h2 { color: #34495e; margin-top: 30px; }
+.card { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 20px 0; }
+.form-group { margin: 15px 0; }
+label { display: block; margin-bottom: 5px; font-weight: 600; color: #34495e; }
+select, input[type="number"], input[type="text"] {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+button {
+  background: #2c3e50;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 4px;
+  font-size: 16px;
+  cursor: pointer;
+  margin-top: 20px;
+}
+button:hover { background: #34495e; }
+button:disabled { background: #95a5a6; cursor: not-allowed; }
+.result { margin-top: 30px; display: none; }
+pre { background: #f4f4f4; padding: 15px; border-radius: 4px; overflow-x: auto; font-size: 12px; font-family: monospace; }
+.download-btn {
+  background: #27ae60;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  margin-right: 10px;
+  text-decoration: none;
+  display: inline-block;
+}
+.download-btn:hover { background: #219a52; }
+.hidden { display: none; }
+.note { font-size: 13px; color: #666; margin-top: 6px; }
+</style>
 </head>
 <body>
-    <header>
-        <h1>YUDX Klipper Config Gen</h1>
-        <p>Generate a machine <code>printer.cfg</code> for YUDX toolchanger builds — CoreXY or Monolith kinematics.</p>
-        <p><strong>Machine-only output:</b> The extruder, hotend fan, part fans, and LEDs come from your toolchanger's config generator.</p>
-    </header>
+<h1>YUDX Klipper Config Gen</h1>
+<p>Generate a machine <code>printer.cfg</code> for YUDX toolchanger builds — CoreXY or Monolith kinematics.</p>
 
-    <main>
-        <form id="configForm">
-            <section id="step1">
-                <h2>Step 1: Printer</h2>
-                <div class="form-group">
-                    <label for="printer">Printer family</label>
-                    <select id="printer" name="printer" required>
-                        <option value="">Select a printer</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="revision">Revision</label>
-                    <select id="revision" name="revision" required>
-                        <option value="">Select a revision</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="bed">Bed size</label>
-                    <select id="bed" name="bed" required>
-                        <option value="">Select a bed size</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="button" id="next1">Next</button>
-                </div>
-            </section>
+<div class="card">
+<h2>Step 1: Printer &amp; Board</h2>
+<div class="form-group">
+<label for="printer">Printer:</label>
+<select id="printer">
+<option value="yudx_corexy">YUDX CoreXY</option>
+<option value="yudx_monolith">YUDX Monolith</option>
+</select>
+<div class="note">Kinematics and Z-motor count are set by the printer model.</div>
+</div>
+<div class="form-group">
+<label for="bed">Bed Size:</label>
+<select id="bed">
+<option value="250">250 mm</option>
+<option value="300" selected>300 mm</option>
+<option value="350">350 mm</option>
+</select>
+</div>
+<div class="form-group">
+<label for="board">Mainboard:</label>
+<select id="board">
+<option value="octopus_v1_1">BigTreeTech Octopus V1.1</option>
+<option value="octopus_pro_v1_0">BigTreeTech Octopus Pro V1.0</option>
+<option value="spider_v2_2">Fysetc Spider v2.2</option>
+<option value="manta_m8p_v1_1">BigTreeTech Manta M8P V1.1</option>
+</select>
+</div>
+<div class="form-group"><label for="firmware">Firmware:</label><select id="firmware"><option value="f446_12mhz">STM32F446, 32KiB bootloader, 12MHz</option><option value="f446_8mhz">STM32F446, 32KiB bootloader, 8MHz</option></select></div>
+</div>
 
-            <section id="step2" class="hidden">
-                <h2>Step 2: Mainboard & Firmware</h2>
-                <div class="form-group">
-                    <label for="board">Mainboard</label>
-                    <select id="board" name="board" required>
-                        <option value="">Select a mainboard</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="variant">Variant</label>
-                    <select id="variant" name="variant">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="firmware">Firmware</label>
-                    <select id="firmware" name="firmware">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="button" id="prev2">Back</button>
-                    <button type="button" id="next2">Next</button>
-                </div>
-            </section>
+<div class="card">
+<h2>Step 2: Carriage</h2>
+<div class="form-group"><label for="carriage">Carriage:</label><select id="carriage"><option value="none">Direct wiring (nothing on carriage)</option><option value="tool-lite">Fly Tool-Lite CAN</option></select><div class="note">Toolchanger extruder, hotend fan, part fans and LEDs are added by <code>configure.py --from-config</code>, not by this generator.</div></div>
+</div>
 
-            <section id="step3" class="hidden">
-                <h2>Step 3: Carriage</h2>
-                <div class="form-group">
-                    <label for="carriage">Carriage board</label>
-                    <select id="carriage" name="carriage" required>
-                        <option value="none">Direct wiring (nothing on the carriage)</option>
-                        <option value="tool-lite">Fly Tool-Lite CAN</option>
-                    </select>
-                </div>
-                <div class="form-group" id="connectionGroup">
-                    <label for="connection">Toolhead connection</label>
-                    <select id="connection" name="connection">
-                        <option value="auto">Auto</option>
-                        <option value="can">CAN</option>
-                        <option value="usb">USB</option>
-                    </select>
-                </div>
-                <div class="form-group" id="canAdapterGroup">
-                    <label for="canAdapter">USB-to-CAN adapter</label>
-                    <select id="canAdapter" name="canAdapter">
-                        <option value="">Select an adapter</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="button" id="prev3">Back</button>
-                    <button type="button" id="next3">Next</button>
-                </div>
-            </section>
+<div class="card">
+<h2>Step 3: Probe &amp; Homing</h2>
+<div class="form-group"><label for="probe">Z Probe:</label><select id="probe"><option value="inductive">Inductive / proximity switch</option><option value="bltouch">BLTouch / CR Touch</option><option value="tap">TAP nozzle-contact</option><option value="beacon">Beacon eddy-current</option><option value="cartographer">Cartographer eddy-current</option><option value="none">No probe</option></select></div>
+<div class="form-group"><label for="xyHoming">X/Y Homing:</label><select id="xyHoming"><option value="endstop">Physical endstops</option><option value="sensorless">TMC StallGuard sensorless</option></select></div>
+<div class="form-group"><label for="zHoming">Z Homing:</label><select id="zHoming"><option value="probe">Probe</option><option value="endstop">Physical endstop</option></select></div>
+</div>
 
-            <section id="step4" class="hidden">
-                <h2>Step 4: Probe & Homing</h2>
-                <div class="form-group">
-                    <label for="probe">Z probe</label>
-                    <select id="probe" name="probe" required>
-                        <option value="inductive">Inductive / proximity switch</option>
-                        <option value="klicky">Klicky mechanical probe</option>
-                        <option value="tap">TAP nozzle-contact probe</option>
-                        <option value="bltouch">BLTouch / CR Touch</option>
-                        <option value="beacon">Beacon eddy-current probe</option>
-                        <option value="cartographer">Cartographer eddy-current probe</option>
-                        <option value="none">No Z probe fitted</option>
-                        <option value="sensorless">TMC sensorless homing (X/Y)</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="xyHoming">X/Y homing</label>
-                    <select id="xyHoming" name="xyHoming">
-                        <option value="endstop">Physical endstops</option>
-                        <option value="sensorless">TMC StallGuard sensorless</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="zHoming">Z homing</label>
-                    <select id="zHoming" name="zHoming">
-                        <option value="probe">Probe</option>
-                        <option value="endstop">Physical endstop</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="button" id="prev4">Back</button>
-                    <button type="button" id="next4">Next</button>
-                </div>
-            </section>
+<div class="card">
+<div class="form-group" style="margin-bottom: 20px;"><button type="button" id="generateBtn">Generate Config</button></div>
+</div>
 
-            <section id="step5" class="hidden">
-                <h2>Step 5: Power & Motors</h2>
-                <div class="form-group">
-                    <label for="bedPower">Bed heater supply</label>
-                    <select id="bedPower" name="bedPower">
-                        <option value="dc">DC (24 V through the board)</option>
-                        <option value="ac">AC (mains through an SSR)</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="psuVoltage">Motor supply voltage</label>
-                    <select id="psuVoltage" name="psuVoltage">
-                        <option value="24">24 V</option>
-                        <option value="48">48 V</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="mains">Mains supply</label>
-                    <select id="mains" name="mains">
-                        <option value="na_120_60">North America 120V 60Hz</option>
-                        <option value="na_240_60">North America 240V 60Hz</option>
-                        <option value="eu_230_50">Europe 230V 50Hz</option>
-                        <option value="jp_100_50">Japan 100V 50Hz</option>
-                        <option value="jp_100_60">Japan 100V 60Hz</option>
-                        <option value="tw_110_60">Taiwan 110V 60Hz</option>
-                        <option value="kr_220_60">Korea 220V 60Hz</option>
-                        <option value="br_127_60">Brazil 127V 60Hz</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="xyMotor">X motor</label>
-                    <select id="xyMotor" name="xyMotor">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="yMotor">Y motor</label>
-                    <select id="yMotor" name="yMotor">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="zMotor">Z motor</label>
-                    <select id="zMotor" name="zMotor">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="button" id="prev5">Back</button>
-                    <button type="button" id="next5">Next</button>
-                </div>
-            </section>
+<div id="result" class="result">
+<h2>Generated Config</h2>
+<pre id="configContent"></pre>
+<button type="button" class="download-btn" id="downloadBtn">Download printer.cfg</button>
+<div class="note">Review every section before powering the printer. Replace all REPLACE_WITH_* placeholders.</div>
+</div>
 
-            <section id="step6" class="hidden">
-                <h2>Step 6: Review & Generate</h2>
-                <div id="reviewSummary"></div>
-                <div class="form-actions">
-                    <button type="button" id="prev6">Back</button>
-                    <button type="button" id="generateBtn">Generate Bundle</button>
-                </div>
-            </section>
-        </form>
-
-        <div id="result" class="hidden">
-            <h2>Generated Bundle</h2>
-            <div id="resultMessages"></div>
-            <div class="file-list" id="fileList"></div>
-            <div class="form-actions">
-                <button type="button" id="downloadAllBtn">Download All (ZIP)</button>
-                <button type="button" id="restartBtn">Start Over</button>
-            </div>
-        </div>
-    </main>
-
-    <script src="app.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
