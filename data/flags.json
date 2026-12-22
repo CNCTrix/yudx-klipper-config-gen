@@ -117,12 +117,11 @@
       "default": "auto",
       "choices": [
         "auto",
-        "can",
-        "usb"
+        "can"
       ],
       "form_step": 0,
       "actions_input": true,
-      "help": "Toolhead data link: auto picks the first supported connection (Tool-Lite CAN only)."
+      "help": "Toolhead data link: Tool-Lite is a CAN board, so auto and can are equivalent."
     },
     {
       "id": "can-adapter",

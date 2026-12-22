@@ -171,11 +171,15 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         warnings.append(
             "Octopus Pro V1.0 was sold with several MCUs. Confirm the chip marking before flashing."
         )
-    out = []
     if sel.carriage == "tool-lite":
-        out.extend(
+        warnings.append(
             "Tool-Lite carriage: your toolchanger's config generator adds the "
             "[mcu toolhead] section with the CAN UUID."
+        )
+    if sel.can_adapter:
+        warnings.append(
+            f"CAN adapter: {sel.can_adapter['manufacturer']} {sel.can_adapter['name']} "
+            f"({sel.can_adapter['mcu']}) bridges the host to the Tool-Lite CAN bus."
         )
     warnings.extend(sel.build_warnings or [])
     warnings.extend(sel.compat_warnings or [])
@@ -226,6 +230,15 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         f"# Mainboard: {sel.board['name']} / {sel.variant['label']}",
         f"# Firmware: {sel.firmware['label']}",
         f"# Pin data confidence: {sel.board['confidence']}",
+        f"# Carriage: {sel.carriage} | Connection: {sel.connection or 'direct wiring'}",
+        *(
+            [
+                f"# CAN adapter: {sel.can_adapter['manufacturer']} {sel.can_adapter['name']} "
+                f"({sel.can_adapter['mcu']})"
+            ]
+            if sel.can_adapter
+            else []
+        ),
         "# Sources: " + ", ".join(sel.board["sources"]),
         "#",
         "# Machine config: extruder, hotend fan, part fans, and LEDs come",
@@ -263,12 +276,16 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     ])
 
     # Stepper sections: X, Y, Z motors (no extruder in machine-only mode)
+    motors = sel.motion_motors or {}
     for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
+        axis = "z" if name.startswith("z") else name
+        full_steps = (motors.get(axis) or {}).get("full_steps_per_rotation", "200")
         out.append(
             _stepper_section(
                 name, pins[name], defaults, geometry, sel.printer["leveling"],
                 virtual_endstop=virtual_probe and name == "z0",
                 zero_homing_retract=zero_homing_retract and name == "z0",
+                full_steps=full_steps,
             )
         )
 
@@ -362,24 +379,9 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             "",
         ])
 
-    # Fans
-    fan_pin = pins.get("fan_pin")
-    if fan_pin:
-        out.extend(["[fan]", f"pin: {fan_pin}", "kick_start_time: 0.5", ""])
-    hotend_fan_pin = pins.get("hotend_fan_pin")
-    if hotend_fan_pin and sel.carriage != "tool-lite":
-        # Hotend fan on Tool-Lite is on the Tool-Lite MCU, configured by your toolchanger's config generator
-        out.append(
-            f"# Hotend fan: size not specified; check the design's shroud"
-        )
-        out.extend([
-            "[heater_fan hotend_fan]",
-            f"pin: {hotend_fan_pin}",
-            "kick_start_time: 0.5",
-            "heater: extruder",
-            "heater_temp: 50.0",
-            "",
-        ])
+    # Machine-only config: part fans and the hotend fan belong to the
+    # toolchanger's config generator, so only the mainboard controller fan (if
+    # the board has one) is emitted here.
     if sel.carriage != "tool-lite" and pins.get("controller_fan_pin"):
         out.extend([
             "[heater_fan controller_fan]",
@@ -633,7 +635,7 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
         f"Board: {board['name']} / {sel.variant['label']}",
         f"MCU: {firmware['mcu']}",
         f"Bootloader: {firmware['bootloader']}",
-        f"Clock: {firmware['clock']} MHz",
+        f"Clock: {firmware['clock']}",
         f"Pin data confidence: {board['confidence']}",
         "",
         "## Source files:",
@@ -650,19 +652,8 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
         f"- Clock reference: {firmware.get('clock', '8 MHz crystal')}",
         "",
         "### Communication interface",
+        "- Communication interface: USB (serial)",
     ]
-
-    if toolhead:
-        out.extend([
-            "- Communication interface: CAN bus",
-            f"- CAN RX gpio: 1",
-            f"- CAN TX gpio: 0",
-            f"- CAN bus speed: 1000000",
-        ])
-    else:
-        out.extend([
-            "- Communication interface: USB (serial)",
-        ])
 
     out.extend([
         "",
@@ -696,36 +687,55 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
         "## Flash command",
     ])
 
+    out.extend([
+        "```bash",
+        "make flash FLASH_DEVICE=0483:df11",
+        "```",
+        "",
+        "# For STM32F446 in DFU mode (hold BOOT, press RESET, release BOOT)",
+        "",
+    ])
+
     if toolhead:
         out.extend([
-            "```bash",
-            "~/klippy-env/bin/python ~/katapult/scripts/flashtool.py \\",
-            "  -i can0 -u <toolhead-uuid> -f ~/klipper/out/klipper.bin",
-            "```",
+            "## Tool-Lite carriage board",
             "",
-            "# Replace <toolhead-uuid> with the UUID from canbus_query.py can0",
-            "",
-        ])
-    else:
-        out.extend([
-            "```bash",
-            "make flash FLASH_DEVICE=0483:df11",
-            "```",
-            "",
-            "# For STM32F446 in DFU mode (hold BOOT, press RESET, release BOOT)",
+            "- Tool-Lite is a CAN board; build its firmware for CAN at 1 Mbit/s and",
+            "  flash it over CAN (for example with Katapult at `-i can0`).",
+            "- Replace `<toolhead-uuid>` with the UUID from `canbus_query.py can0`.",
+            "- Your toolchanger's config generator adds `[mcu toolhead]` with that UUID.",
             "",
         ])
+        if sel.can_adapter:
+            out.append(
+                f"- USB-to-CAN adapter: {sel.can_adapter['manufacturer']} "
+                f"{sel.can_adapter['name']} ({sel.can_adapter['mcu']})"
+            )
+            out.append("")
+        else:
+            out.extend([
+                f"- {board['name']} has no native CAN bus; add a USB-to-CAN adapter",
+                "  between the host and the Tool-Lite board.",
+                "",
+            ])
 
     out.extend([
         "## Communication setup",
     ])
 
     if toolhead:
+        adapter_line = (
+            f"- Adapter: {sel.can_adapter['manufacturer']} {sel.can_adapter['name']} "
+            f"({sel.can_adapter['mcu']})"
+            if sel.can_adapter
+            else "- Adapter: USB-to-CAN adapter required (mainboard has no native CAN)"
+        )
         out.extend([
             "### CAN bus (Tool-Lite CAN carriage)",
-            f"- Bitrate: 1000000",
-            f"- Interface: can0",
-            f"- Termination: 120 Ω at each end (adapter + Tool-Lite)",
+            "- Bitrate: 1000000",
+            "- Interface: can0",
+            adapter_line,
+            "- Termination: 120 Ω at each end (adapter + Tool-Lite)",
             "",
         ])
     else:
@@ -868,6 +878,12 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         f"Machine: {sel.name}",
         f"Mainboard: {board['name']} / {sel.variant['label']}",
         f"Carriage: {sel.carriage.replace('-', ' ').title()}",
+        *(
+            [f"Connection: CAN bus, adapter: {sel.can_adapter['manufacturer']} "
+             f"{sel.can_adapter['name']} ({sel.can_adapter['mcu']})"]
+            if sel.can_adapter
+            else [f"Connection: {sel.connection or 'direct wiring'}"]
+        ),
         "",
         "## Mainboard pinout",
         "",
@@ -911,18 +927,35 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
     probe_pin = sel.probe_pin
     out.append(f"| Probe | {probe_pin or 'N/A'} | [probe] |")
 
-    # Fans
-    fan_pin = pins.get("fan_pin")
-    if fan_pin:
-        out.append(f"| Part fan | {fan_pin} | [fan] |")
-
-    hotend_fan_pin = pins.get("hotend_fan_pin")
-    if hotend_fan_pin:
-        out.append(f"| Hotend fan | {hotend_fan_pin} | [heater_fan hotend_fan] |")
-
+    # Fans: part fans and the hotend fan belong to the toolchanger config
+    # generator, so only a mainboard controller fan (if the board has one) is
+    # listed here.
     controller_fan_pin = pins.get("controller_fan_pin")
     if controller_fan_pin:
         out.append(f"| Controller fan | {controller_fan_pin} | [heater_fan controller_fan] |")
+
+    out.extend(["", "## Carriage and CAN", ""])
+    if sel.carriage == "tool-lite":
+        out.extend([
+            "- Tool-Lite is a CAN carriage board; the mainboard is connected over CAN at 1 Mbit/s.",
+            "- The toolchanger's config generator adds `[mcu toolhead]` with the Tool-Lite UUID.",
+        ])
+        if sel.can_adapter:
+            out.extend([
+                f"- USB-to-CAN adapter: {sel.can_adapter['manufacturer']} {sel.can_adapter['name']} "
+                f"({sel.can_adapter['mcu']}). Connect it to a host USB port and wire CANH/CANL "
+                "to the Tool-Lite board.",
+                "- Fit a 120 Ω terminator at each end of the CAN bus (adapter and Tool-Lite).",
+            ])
+        elif (board.get("can") or {}).get("native") or (pins.get("can") or {}).get("native"):
+            out.append("- The mainboard has a native CAN bus; no USB-to-CAN adapter is required.")
+        else:
+            out.extend([
+                f"- {board['name']} has no native CAN bus: add a USB-to-CAN adapter between the "
+                "host and the Tool-Lite board, with 120 Ω termination at each end of the bus.",
+            ])
+    else:
+        out.append("- Direct wiring: the toolhead harness runs to the mainboard; no CAN board is fitted.")
 
     out.extend([
         "",
@@ -963,56 +996,103 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
     return "\n".join(out).rstrip() + "\n"
 
 
-def render_frame_fit_md(selection: Selection, generated_on: str | None = None) -> str:
-    """Render FRAME_FIT.md - Optional measured frame fit check."""
-    sel = selection
-    generated_on = generated_on or date.today().isoformat()
+def _frame_value(value: Any, unit: str = "mm") -> str:
+    if value is None or value == "":
+        return "Not measured"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{number:g} {unit}" if unit else f"{number:g}"
 
-    out = [
+
+def render_frame_fit_md(selection: Selection, generated_on: str | None = None) -> str:
+    """Render FRAME_FIT.md - measured frame fit check.
+
+    Returns an empty string when no frame measurement was supplied, so the
+    bundle does not carry an empty report.
+    """
+    sel = selection
+    fit = getattr(sel, "frame_fit", None)
+    if not fit:
+        return ""
+    generated_on = generated_on or date.today().isoformat()
+    outer = fit.get("outer_mm") or {}
+    inner = fit.get("inner_mm") or {}
+    rail = fit.get("rail_travel_mm") or {}
+    gantry = fit.get("gantry_mm") or {}
+    required = fit.get("required_inner_mm") or {}
+    checks = fit.get("checks") or []
+    warnings = fit.get("warnings") or []
+
+    lines = [
         "# Frame Fit - Measured Fit Check",
         "",
         f"Generated: {generated_on} by config gen",
         f"Machine: {sel.name}",
+        f"Bed: {sel.bed} mm | Build area: {sel.build_x} x {sel.build_y} x {sel.build_z} mm",
         "",
-        "## Frame measurements",
+        "This is a measured planning check over the values you supplied. It is not a",
+        "frame design or a cut list, and it does not account for the gantry stack,",
+        "cable chain, electronics bay or panel thickness.",
         "",
-        "| Measurement | Value (mm) | Notes |",
-        "|-------------|------------|-------|",
-        f"| Frame outer X | {sel.frame_outer_x or 'Not measured'} | |",
-        f"| Frame outer Y | {sel.frame_outer_y or 'Not measured'} | |",
-        f"| Frame outer Z | {sel.frame_outer_z or 'Not measured'} | |",
-        f"| Frame inner X | {sel.frame_inner_x or 'Not measured'} | |",
-        f"| Frame inner Y | {sel.frame_inner_y or 'Not measured'} | |",
-        f"| Frame inner Z | {sel.frame_inner_z or 'Not measured'} | |",
-        f"| Rail travel X | {sel.frame_rail_x or 'Not measured'} | |",
-        f"| Rail travel Y | {sel.frame_rail_y or 'Not measured'} | |",
-        f"| Gantry X cut | {sel.frame_gantry_x or 'Not measured'} | |",
-        f"| Gantry Y cut | {sel.frame_gantry_y or 'Not measured'} | |",
-        f"| Toolhead width | {sel.frame_gantry_x or 'Not measured'} | |",
-        f"| Toolhead depth | {sel.frame_gantry_y or 'Not measured'} | |",
-        f"| Extrusion width | {sel.frame_extrusion_width or 'Not measured'} | |",
-        f"| Frame margin | {sel.frame_margin or 'Not measured'} | |",
+        "## Measurements",
         "",
-        "## Fit assessment",
+        "| Item | X / width | Y / depth | Z / height |",
+        "| --- | --- | --- | --- |",
+        f"| Frame outer envelope | {_frame_value(outer.get('x'))} | "
+        f"{_frame_value(outer.get('y'))} | {_frame_value(outer.get('z'))} |",
+        f"| Frame clear opening | {_frame_value(inner.get('x'))} | "
+        f"{_frame_value(inner.get('y'))} | {_frame_value(inner.get('z'))} |",
+        f"| Rail travel (usable) | {_frame_value(rail.get('x'))} | "
+        f"{_frame_value(rail.get('y'))} | - |",
+        f"| Gantry extrusion cut length | {_frame_value(gantry.get('x'))} | "
+        f"{_frame_value(gantry.get('y'))} | - |",
+        f"| Required clear opening | {_frame_value(required.get('x'))} | "
+        f"{_frame_value(required.get('y'))} | {_frame_value(required.get('z'))} |",
         "",
-        "Enter measured values above to verify the YUDX toolchanger will fit.",
-        "All dimensions in mm.",
+        f"Extrusion width: {_frame_value(fit.get('extrusion_width_mm'))}  ",
+        f"Edge margin: {_frame_value(fit.get('margin_mm'))}",
+        "",
+        "Missing clear openings are derived from the outer size minus twice the",
+        "extrusion width when both are supplied. The required opening is",
+        "`max(bed, build) + 2 x margin`.",
         "",
         "## Fit checks",
         "",
-        "1. Frame inner X must be >= bed X + margins (typically 60 mm each side).",
-        "2. Frame inner Y must be >= bed Y + margins (typically 60 mm each side).",
-        "3. Frame inner Z must be >= bed Z + gantry height + clearance.",
-        "4. Rail travel X must be >= bed X.",
-        "5. Rail travel Y must be >= bed Y.",
-        "6. Toolhead width must fit within frame inner X with margin.",
-        "",
+    ]
+    if checks:
+        lines += [
+            "| Check | Available | Required | Result |",
+            "| --- | --- | --- | --- |",
+        ]
+        for check in checks:
+            result = "PASS" if check.get("ok") else "CHECK"
+            lines.append(
+                f"| {check['label']} | {_frame_value(check.get('available_mm'))} | "
+                f"{_frame_value(check.get('required_mm'))} | {result} |"
+            )
+        lines.append("")
+        if warnings:
+            lines += [f"- **CHECK**: {warning}" for warning in warnings]
+            lines.append("")
+        else:
+            lines += ["All supplied measurements pass the planning check.", ""]
+    else:
+        lines += [
+            "No check could run: supply a frame opening (or frame outer size with "
+            "extrusion width), rail travel or gantry cut length alongside the bed "
+            "and build dimensions.",
+            "",
+        ]
+    lines += [
         "## Notes",
         "",
         "- Measure all dimensions before ordering extrusion.",
         "- Account for extrusion end caps and corner brackets.",
-        "- Leave clearance for cable management.",
-        "- Verify dock alignment with heaters.",
+        "- Leave clearance for cable management and dock alignment with heaters.",
+        "- Inner height is compared with the build height only; add the gantry stack, "
+        "bed stack and cable chain yourself.",
         "",
     ]
-    return "\n".join(out).rstrip() + "\n"
+    return "\n".join(lines).rstrip() + "\n"

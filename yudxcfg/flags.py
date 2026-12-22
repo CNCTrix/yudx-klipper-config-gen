@@ -108,10 +108,10 @@ FLAGS: dict[str, dict[str, Any]] = {
     'connection': {
         'type': 'choice',
         'default': 'auto',
-        'choices': ['auto', 'can', 'usb'],
+        'choices': ['auto', 'can'],
         'form_step': 0,
         'actions_input': True,
-        'help': 'Toolhead data link: auto picks the first supported connection (Tool-Lite CAN only).',
+        'help': 'Toolhead data link: Tool-Lite is a CAN board, so auto and can are equivalent.',
         'dest': 'connection',
         'append': False,
     },

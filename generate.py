@@ -67,7 +67,9 @@ def _add_flag_arguments(parser: argparse.ArgumentParser) -> None:
             kwargs["action"] = "append"
         elif spec["type"] == "flag":
             kwargs["action"] = "store_true"
-        elif spec["choices"]:
+        elif spec["choices"] and flag_id != "bed":
+            # --bed also accepts any custom size in millimetres; the catalog
+            # validates the value after parsing.
             kwargs["choices"] = spec["choices"]
         parser.add_argument(flag, **kwargs)
 
@@ -91,6 +93,7 @@ def _manifest_assumptions(selection) -> dict:
     return {
         "carriage": selection.carriage,
         "connection": selection.connection,
+        "can_adapter": selection.can_adapter["id"] if selection.can_adapter else None,
     }
 
 
@@ -125,8 +128,12 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
     verify_path.write_text(render_verify_md(selection, generated_on), encoding="utf-8")
     wiring_path = out_dir / "WIRING_AND_BOM.md"
     wiring_path.write_text(render_wiring_md(selection, generated_on), encoding="utf-8")
+    frame_fit = render_frame_fit_md(selection, generated_on)
     frame_fit_path = out_dir / "FRAME_FIT.md"
-    frame_fit_path.write_text(render_frame_fit_md(selection, generated_on), encoding="utf-8")
+    if frame_fit:
+        frame_fit_path.write_text(frame_fit, encoding="utf-8")
+    elif frame_fit_path.exists():
+        frame_fit_path.unlink()
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "generator_version": __version__,
@@ -152,6 +159,17 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "connection": selection.connection,
             "can_adapter": selection.can_adapter["id"] if selection.can_adapter else None,
             "starters": selection.starters,
+            "bed_thermistor": (
+                selection.bed_thermistor["id"] if selection.bed_thermistor else None
+            ),
+            "motion_motors": {
+                axis: (
+                    {"id": "custom", "rated_current": selection.motion_motors[axis]["rated_current"]}
+                    if selection.motion_motors.get(axis, {}).get("id", "").startswith("custom_")
+                    else {"id": selection.motion_motors.get(axis, {}).get("id")}
+                )
+                for axis in ("x", "y", "z")
+            },
             "homing": {
                 "xy": selection.xy_homing,
                 "z": selection.z_homing,
@@ -351,7 +369,8 @@ def selection_from_manifest(
     enclosed = bool(power.get("enclosed"))
     chamber_temp = power.get("chamber_temp")
     xy_motor_mount = power.get("xy_motor_mount")
-    bed_thermistor = components.get("bed_thermistor")
+    bed_thermistor = selection.get("bed_thermistor") or components.get("bed_thermistor")
+    can_adapter_id = selection.get("can_adapter") or components.get("can_adapter")
     xy_pulley = selection.get("xy_pulley")
     filament = selection.get("filament")
     frame = selection.get("frame") or {}
@@ -365,7 +384,7 @@ def selection_from_manifest(
         selection.get("firmware"),
         selection.get("carriage"),
         selection.get("connection"),
-        components.get("can_adapter"),
+        can_adapter_id,
         build.get("x") if overridden else None,
         build.get("y") if overridden else None,
         build.get("z") if overridden else None,
@@ -437,9 +456,6 @@ def selection_from_manifest(
         frame_margin=(
             frame_margin if frame_margin is not None else frame.get("margin")
         ),
-        carriage=selection.get("carriage", "none"),
-        connection=selection.get("connection"),
-        can_adapter_id=components.get("can_adapter"),
     )
 
 
