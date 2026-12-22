@@ -227,6 +227,154 @@ def _optional_text(value: Any, label: str, positive: bool = True) -> str:
     return _number_text(value, label, positive=positive)
 
 
+def _pair(x: float, y: float) -> str:
+    return f"{x:g},{y:g}"
+
+
+def qgl_geometry(
+    x: float, y: float, z: float,
+    probe_x: float | None = None, probe_y: float | None = None,
+) -> dict[str, Any]:
+    """Quad-gantry-level geometry for a flying-gantry YUDX CoreXY or Monolith.
+
+    Corners and park follow the machine travel; probe points stay on the bed
+    when the travel limits are larger than the bed.
+    """
+    px = x if probe_x is None else min(x, probe_x)
+    py = y if probe_y is None else min(y, probe_y)
+    margin_x = min(50.0, px * 0.2)
+    margin_y = min(75.0, py * 0.3)
+    left, right = margin_x, px - margin_x
+    front = min(25.0, py * 0.1)
+    back = py - margin_y
+    return {
+        "xy_max": f"{x:g}",
+        "x_max": f"{x:g}",
+        "y_max": f"{y:g}",
+        "z_max": f"{z:g}",
+        "gantry_corners": [_pair(-60, -10), _pair(x + 60, y + 70)],
+        "points": [
+            _pair(left, front),
+            _pair(left, back),
+            _pair(right, back),
+            _pair(right, front),
+        ],
+        "park": [f"{x / 2:g}", f"{y - 5:g}"],
+    }
+
+
+def _frame_fit(
+    frame: dict[str, str],
+    *,
+    bed_mm: float,
+    build_x: float,
+    build_y: float,
+    build_z: float,
+) -> dict[str, Any] | None:
+    """Compare measured frame values with the selected bed and build area.
+
+    Returns None when no frame measurement was supplied. Missing inner sizes
+    are derived from outer sizes and extrusion width when both are given.
+    """
+    if not any(frame.values()):
+        return None
+
+    def number(key: str) -> float | None:
+        text = frame.get(key) or ""
+        return float(text) if text else None
+
+    extrusion = number("extrusion_width")
+    margin = number("margin") or 0.0
+    outer = {axis: number(f"outer_{axis}") for axis in ("x", "y", "z")}
+    inner: dict[str, float | None] = {}
+    for axis in ("x", "y", "z"):
+        measured = number(f"inner_{axis}")
+        if measured is None and outer[axis] is not None and extrusion is not None:
+            measured = outer[axis] - 2 * extrusion
+        inner[axis] = measured
+    rail = {axis: number(f"rail_{axis}") for axis in ("x", "y")}
+    gantry = {axis: number(f"gantry_{axis}") for axis in ("x", "y")}
+
+    required_x = max(bed_mm, build_x) + 2 * margin
+    required_y = max(bed_mm, build_y) + 2 * margin
+    checks: list[dict[str, Any]] = []
+
+    def add_check(label: str, available: float | None, required: float, detail: str) -> None:
+        if available is None:
+            return
+        ok = available >= required
+        checks.append({
+            "label": label,
+            "available_mm": available,
+            "required_mm": required,
+            "ok": ok,
+            "detail": detail.format(available=available, required=required),
+        })
+
+    add_check(
+        "Frame clear opening X",
+        inner["x"],
+        required_x,
+        "Frame inner X is {available:g} mm; the bed/build needs at least "
+        "{required:g} mm (max(bed, build) + 2 x margin).",
+    )
+    add_check(
+        "Frame clear opening Y",
+        inner["y"],
+        required_y,
+        "Frame inner Y is {available:g} mm; the bed/build needs at least "
+        "{required:g} mm (max(bed, build) + 2 x margin).",
+    )
+    add_check(
+        "Frame clear opening Z",
+        inner["z"],
+        build_z,
+        "Frame inner Z is {available:g} mm; the build height is {required:g} mm. "
+        "This does not include the gantry stack or cable chain.",
+    )
+    add_check(
+        "Rail travel X",
+        rail["x"],
+        max(bed_mm, build_x),
+        "X rail travel is {available:g} mm; the bed/build needs {required:g} mm.",
+    )
+    add_check(
+        "Rail travel Y",
+        rail["y"],
+        max(bed_mm, build_y),
+        "Y rail travel is {available:g} mm; the bed/build needs {required:g} mm.",
+    )
+    add_check(
+        "X gantry cut fits opening",
+        inner["x"],
+        gantry["x"] or 0.0,
+        "The X gantry cut is {required:g} mm and the frame opening is {available:g} mm.",
+    )
+    add_check(
+        "Y gantry cut fits opening",
+        inner["y"],
+        gantry["y"] or 0.0,
+        "The Y gantry cut is {required:g} mm and the frame opening is {available:g} mm.",
+    )
+    # Only keep gantry checks when a measurement was actually supplied.
+    checks = [
+        check for check in checks
+        if check["label"] not in ("X gantry cut fits opening", "Y gantry cut fits opening")
+        or check["required_mm"] > 0
+    ]
+    return {
+        "outer_mm": outer,
+        "inner_mm": inner,
+        "rail_travel_mm": rail,
+        "gantry_mm": gantry,
+        "required_inner_mm": {"x": required_x, "y": required_y, "z": build_z},
+        "extrusion_width_mm": extrusion,
+        "margin_mm": margin,
+        "checks": checks,
+        "warnings": [check["detail"] for check in checks if not check["ok"]],
+    }
+
+
 def _gear_ratio(value: Any) -> str:
     """Validate a Klipper gear ratio, with ``none`` clearing the profile value."""
     text = str(value).strip().lower()
@@ -255,6 +403,7 @@ class Selection:
     firmware: dict[str, Any]
     pins: dict[str, Any]
     driver: dict[str, Any]
+    motion_motors: dict[str, dict[str, Any]] | None = None
     hv_driver: dict[str, Any] | None = None
     carriage: str = "none"
     connection: str | None = None
@@ -397,6 +546,9 @@ class Catalog:
     def probe_options(self) -> list[str]:
         return list(self.probes)
 
+    def motion_motor_options(self) -> list[str]:
+        return list(self.motion_motors)
+
     def can_adapter_options(self) -> list[str]:
         return list(self.can_adapters)
 
@@ -480,21 +632,67 @@ class Catalog:
                 )
             revision = revisions[revision_id]
 
-        if bed not in printer["sizes"]:
-            raise ConfigError(
-                f"unknown bed size {bed!r} for printer {printer_id!r}; "
-                f"choose from {', '.join(self.bed_options(printer_id))}",
-                reason="unknown-bed",
-                field="bed",
-                details={"printer": printer_id, "bed": bed},
+        bed = str(bed).strip()
+        custom_bed = bed not in printer["sizes"]
+        build_warnings: list[str] = []
+        if custom_bed:
+            bed_value = _number(bed, "bed size", positive=True)
+            nearest = min(
+                printer["sizes"], key=lambda key: abs(float(key) - bed_value)
             )
-        size = printer["sizes"][bed]
-        # Default build dimensions to bed size
-        resolved_build_x = str(build_x) if build_x else size["x_max"]
-        resolved_build_y = str(build_y) if build_y else size["y_max"]
-        resolved_build_z = str(build_z) if build_z else size["z_max"]
-        custom_bed = bed == "custom" or bool(build_x or build_y or build_z)
-        build_overridden = bool(build_x or build_y or build_z)
+            size = deepcopy(printer["sizes"][nearest])
+            bed = f"{bed_value:g}"
+            size["xy_max"] = bed
+            size["x_max"] = bed
+            size["y_max"] = bed
+            size["park"] = [f"{bed_value / 2:g}", f"{max(1, bed_value - 5):g}"]
+            build_warnings.append(
+                f"Custom bed {bed}mm: leveling geometry is derived from the build "
+                "dimensions. Measure the gantry corners and Z positions before relying on it."
+            )
+        else:
+            size = printer["sizes"][bed]
+
+        def _given(value: Any) -> bool:
+            return value is not None and str(value).strip() != ""
+
+        geometry = {
+            "x_max": size["x_max"],
+            "y_max": size["y_max"],
+            "z_max": size["z_max"],
+            "xy_max": size["xy_max"],
+            "gantry_corners": size.get("gantry_corners", []),
+            "points": size.get("points", []),
+            "park": size.get("park", []),
+            "z_positions": size.get("z_positions", []),
+        }
+        xy_overridden = _given(build_x) or _given(build_y)
+        build_overridden = xy_overridden or _given(build_z)
+        if _given(build_x):
+            geometry["x_max"] = _number_text(build_x, "build X", positive=True)
+        if _given(build_y):
+            geometry["y_max"] = _number_text(build_y, "build Y", positive=True)
+        if _given(build_z):
+            geometry["z_max"] = _number_text(build_z, "build Z", positive=True)
+        if build_overridden:
+            geometry["xy_max"] = geometry["x_max"]
+            geometry["park"] = [
+                f"{float(geometry['x_max']) / 2:g}",
+                f"{max(1.0, float(geometry['y_max']) - 5):g}",
+            ]
+        if custom_bed or build_overridden:
+            geometry = qgl_geometry(
+                float(geometry["x_max"]),
+                float(geometry["y_max"]),
+                float(geometry["z_max"]),
+                probe_x=float(bed),
+                probe_y=float(bed),
+            )
+        if xy_overridden and not custom_bed:
+            build_warnings.append(
+                "QGL corners and probe points were derived from the custom build "
+                "dimensions; measure them on the frame before leveling."
+            )
 
         if board_id not in self.boards:
             raise ConfigError(
@@ -536,6 +734,19 @@ class Catalog:
 
         # Validate Z motor count
         requested_z = z_motors if z_motors is not None else printer["z_motors"]
+        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
+        if requested_z not in z_options:
+            raise ConfigError(
+                f"{printer['name']} supports {', '.join(str(v) for v in z_options)} "
+                f"Z motors, not {requested_z}",
+                reason="z-motor-option",
+                field="printer",
+                details={
+                    "printer": printer_id,
+                    "requested": requested_z,
+                    "allowed": z_options,
+                },
+            )
         z_roles = sorted(role for role in pins if re.fullmatch(r"z\d+", role))
         if len(z_roles) < requested_z or any(
             f"z{index}" not in pins for index in range(requested_z)
@@ -575,7 +786,9 @@ class Catalog:
 
         if bool(z_endstop_x) != bool(z_endstop_y):
             raise ConfigError(
-                "--z-endstop-x and --z-endstop-y must be given together (the switch XY)"
+                "--z-endstop-x and --z-endstop-y must be given together (the switch XY)",
+                reason="z-endstop",
+                field="z_endstop_x",
             )
         resolved_z_x = resolved_z_y = ""
         if z_endstop_x and z_endstop_y:
@@ -596,7 +809,7 @@ class Catalog:
                 raise ConfigError("--bed-soak must be zero or more seconds")
             resolved_soak = soak
 
-        supply = board.get("supply") or {}
+        supply = (board.get("supply") or (pins.get("supply") if isinstance(pins, dict) else None) or {})
         resolved_psu_voltage = str(psu_voltage or "24").strip().lower().rstrip("v")
         if resolved_psu_voltage not in ("24", "48"):
             raise ConfigError(
@@ -659,10 +872,61 @@ class Catalog:
             {"pin": default_control}, {"pin": probe_control_pin} if probe_control_pin else {}
         )["pin"]
 
+        compat_warnings: list[str] = []
+        pins_can = pins.get("can") if isinstance(pins, dict) else None
+        can_native = bool((board.get("can") or pins_can or {}).get("native"))
+        requested_connection = str(connection or "auto").strip().lower()
+        resolved_connection = None
+        resolved_can_adapter = None
+        if carriage == "tool-lite":
+            if requested_connection in ("", "auto"):
+                requested_connection = "can"
+            if requested_connection != "can":
+                raise ConfigError(
+                    "Tool-Lite is a CAN carriage board; --connection must be "
+                    f"'can' or 'auto', got {connection!r}",
+                    reason="toolhead-connection",
+                    field="carriage",
+                    details={"connection": connection},
+                )
+            resolved_connection = "can"
+            if can_adapter_id:
+                if can_adapter_id not in self.can_adapters:
+                    raise ConfigError(
+                        f"unknown CAN adapter {can_adapter_id!r}; choose from "
+                        f"{', '.join(self.can_adapter_options())}",
+                        reason="can-adapter",
+                        field="can-adapter",
+                        details={"adapter": can_adapter_id},
+                    )
+                resolved_can_adapter = self.can_adapters[can_adapter_id]
+                if can_native:
+                    compat_warnings.append(
+                        f"{board['name']} has a native CAN bus; the "
+                        f"{resolved_can_adapter['name']} adapter is not required."
+                    )
+            elif not can_native:
+                compat_warnings.append(
+                    f"{board['name']} has no native CAN bus; add a USB-to-CAN "
+                    "adapter (--can-adapter) between the host and the Tool-Lite."
+                )
+        else:
+            if can_adapter_id:
+                raise ConfigError(
+                    "--can-adapter requires --carriage tool-lite",
+                    reason="can-adapter-connection",
+                    field="can-adapter",
+                )
+            if requested_connection not in ("", "auto"):
+                raise ConfigError(
+                    "--connection requires --carriage tool-lite",
+                    reason="connection-without-toolhead",
+                    field="carriage",
+                )
+
         # Motion motors
         motion_motors: dict[str, dict[str, Any]] = {}
         motion_ratings: dict[str, str] = {}
-        compat_warnings: list[str] = []
         for axis, choice, custom in (
             ("x", motor_x, rated_x),
             ("y", motor_y, rated_y),
@@ -706,6 +970,20 @@ class Catalog:
                 )
             motion_motors[axis] = self.motion_motors[motor_choice]
 
+        for axis in ("x", "y", "z"):
+            motor = motion_motors[axis]
+            role = "xy" if axis in ("x", "y") else "z"
+            label = (
+                motor["name"]
+                if motor["id"].startswith("custom_")
+                else f"{axis.upper()} motor ({motor['name']})"
+            )
+            warning = motor_current_warning(
+                {**motor, "name": label}, driver, role
+            )
+            if warning:
+                compat_warnings.append(warning)
+
         resolved_chamber_temp = chamber_temp or ""
         resolved_motor_mount = xy_motor_mount or "chamber"
         chamber_c = _celsius(resolved_chamber_temp)
@@ -725,36 +1003,29 @@ class Catalog:
                         "rating or by the 60 C Class H allowance."
                     )
 
-        # Build geometry from printer size
-        geometry = {
-            "x_max": size["x_max"],
-            "y_max": size["y_max"],
-            "z_max": size["z_max"],
-            "xy_max": size["xy_max"],
-            "gantry_corners": size.get("gantry_corners", []),
-            "points": size.get("points", []),
-            "park": size.get("park", []),
-        }
-        if z_motors is not None and printer["id"] == "yudx_monolith":
-            # Monolith Z positions from size
-            geometry["z_positions"] = size.get("z_positions", [])
-        else:
-            geometry["z_positions"] = size.get("z_positions", [])
-
         resolved_frame = {
-            "outer_x": frame_outer_x or "",
-            "outer_y": frame_outer_y or "",
-            "outer_z": frame_outer_z or "",
-            "inner_x": frame_inner_x or "",
-            "inner_y": frame_inner_y or "",
-            "inner_z": frame_inner_z or "",
-            "rail_x": frame_rail_x or "",
-            "rail_y": frame_rail_y or "",
-            "gantry_x": frame_gantry_x or "",
-            "gantry_y": frame_gantry_y or "",
-            "extrusion_width": frame_extrusion_width or "",
-            "margin": frame_margin or "",
+            "outer_x": _optional_text(frame_outer_x, "frame outer X"),
+            "outer_y": _optional_text(frame_outer_y, "frame outer Y"),
+            "outer_z": _optional_text(frame_outer_z, "frame outer Z"),
+            "inner_x": _optional_text(frame_inner_x, "frame inner X"),
+            "inner_y": _optional_text(frame_inner_y, "frame inner Y"),
+            "inner_z": _optional_text(frame_inner_z, "frame inner Z"),
+            "rail_x": _optional_text(frame_rail_x, "rail travel X"),
+            "rail_y": _optional_text(frame_rail_y, "rail travel Y"),
+            "gantry_x": _optional_text(frame_gantry_x, "X gantry cut length"),
+            "gantry_y": _optional_text(frame_gantry_y, "Y gantry cut length"),
+            "extrusion_width": _optional_text(frame_extrusion_width, "extrusion width"),
+            "margin": _optional_text(frame_margin, "frame margin", positive=False),
         }
+        if resolved_frame["margin"] and float(resolved_frame["margin"]) < 0:
+            raise ConfigError("frame margin cannot be negative")
+        frame_fit = _frame_fit(
+            resolved_frame,
+            bed_mm=float(bed),
+            build_x=float(geometry["x_max"]),
+            build_y=float(geometry["y_max"]),
+            build_z=float(geometry["z_max"]),
+        )
 
         resolved_probe_x = str(
             probe_x_offset if probe_x_offset is not None else probe["x_offset"]
@@ -778,6 +1049,15 @@ class Catalog:
 
         resolved_pulley = _optional_text(xy_pulley, "XY pulley teeth")
         resolved_filament = filament or "1.75"
+        defaults_overrides: dict[str, str] = {}
+        if resolved_pulley:
+            defaults_overrides["xy_rotation_distance"] = (
+                f"{float(resolved_pulley) * 2:g}"
+            )
+
+        resolved_build_x = geometry["x_max"]
+        resolved_build_y = geometry["y_max"]
+        resolved_build_z = geometry["z_max"]
 
         return Selection(
             printer=printer,
@@ -789,10 +1069,11 @@ class Catalog:
             firmware=firmware,
             pins=pins,
             driver=driver,
+            motion_motors=motion_motors,
             hv_driver=None,
             carriage=carriage,
-            connection=connection,
-            can_adapter=None,
+            connection=resolved_connection,
+            can_adapter=resolved_can_adapter,
             probe=probe,
             probe_pin=resolved_probe_pin,
             probe_control_pin=resolved_control,
@@ -804,6 +1085,7 @@ class Catalog:
             xy_diag_y=xy_diag_y or "REPLACE_WITH_Y_DIAG_PIN",
             z_endstop_x=resolved_z_x,
             z_endstop_y=resolved_z_y,
+            starters=bool(starters),
             bed_soak=resolved_soak,
             bed_power=resolved_bed_power,
             bed_watts=resolved_bed_watts,
@@ -828,12 +1110,15 @@ class Catalog:
             frame_gantry_y=resolved_frame["gantry_y"],
             frame_extrusion_width=resolved_frame["extrusion_width"],
             frame_margin=resolved_frame["margin"],
+            frame_fit=frame_fit,
             build_x=resolved_build_x,
             build_y=resolved_build_y,
             build_z=resolved_build_z,
             custom_bed=custom_bed,
             build_overridden=build_overridden,
+            build_warnings=build_warnings,
+            compat_warnings=compat_warnings,
             z_motor_count=requested_z,
             geometry_overrides=None,
-            defaults_overrides=None,
+            defaults_overrides=defaults_overrides or None,
         )

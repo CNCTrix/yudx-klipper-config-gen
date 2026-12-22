@@ -4,9 +4,9 @@ Generate a machine `printer.cfg` for YUDX toolchanger builds — CoreXY or Monol
 
 ## Run it now — Browser-based setup (no installation)
 
-**[Open the setup generator](https://CNCTrix.github.io/yudx-klipper-config-gen/index.html)** — step-by-step web form that runs entirely in your browser via Pyodide. Works on iPhone, Android, Windows, Mac, and Linux. Fill in your hardware choices and download the generated bundle.
+**[Open the setup generator](https://cnctrix.github.io/yudx-klipper-config-gen/)** — a five-step guided wizard that runs the real Python generator in your browser via Pyodide. Works on iPhone, Android, Windows, Mac, and Linux. Fill in your hardware choices and download the generated bundle. Advanced mode exposes every option, and the form keeps working offline after the first online visit. See [`docs/README.md`](docs/README.md) for the setup overview.
 
-> **Note:** GitHub Pages must be enabled for the `docs/` folder. In your repo settings, go to **Settings → Pages**, select branch `main` and folder `/docs`, then save. If Pages isn't enabled yet, the link above will show raw HTML instead of the working form.
+> **Note:** GitHub Pages must be enabled for the `docs/` folder. In your repo settings, go to **Settings → Pages**, select branch `main` and folder `/docs`, then save. Pages serves that folder as the site root, so the form lives at `/` (not `/docs/`).
 
 ## Quick start (command line)
 
@@ -21,21 +21,27 @@ python generate.py --list
 # Generate a machine config bundle (CoreXY, 300mm bed, Octopus V1.1 mainboard)
 python generate.py --printer yudx_corexy --bed 300 --board octopus_v1_1 --out out/my-machine
 
-# Monolith with Fly Tool-Lite CAN carriage
-python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-yudx-tl
+# Monolith with Fly Tool-Lite CAN carriage and a USB-to-CAN adapter
+python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 \
+  --carriage tool-lite --can-adapter btt_u2c_v2_1 --out out/my-yudx-tl
+
+# Custom bed size (any numeric millimetre value)
+python generate.py --printer yudx_corexy --bed 320 --board octopus_v1_1 --out out/my-custom
 ```
 
 The generated bundle contains:
 
 | File | Contents |
 |------|----------|
-| `printer.cfg` | Machine config: MCU, steppers (X/Y/Z), heater bed, fans, probe, leveling, G32/PARK |
-| `essential_macros.cfg` | PRINT_START, PRINT_END, bed mesh, input shaper starters |
-| `FIRMWARE.md` | MCU, bootloader, clock, flash commands per board |
-| `WIRING_AND_BOM.md` | Wiring, power budget, fuse sizing |
-| `VERIFY.md` — Commissioning checklist |
-| `FRAME_FIT.md` — Optional frame fit check |
+| `printer.cfg` | Machine config: MCU, steppers (X/Y/Z), heater bed, controller fan, probe, leveling, safe Z home, G32/PARK |
+| `essential_macros.cfg` | PRINT_START, PRINT_END, bed mesh and input shaper starters (omitted with `--no-starters`) |
+| `FIRMWARE.md` | MCU, bootloader, clock, flash commands per board, plus CAN/Tool-Lite notes |
+| `WIRING_AND_BOM.md` | Wiring, power budget, fuse sizing, carriage and CAN adapter section |
+| `VERIFY.md` | Commissioning checklist |
+| `FRAME_FIT.md` | Measured frame fit check; only written when frame measurements are supplied |
 | `manifest.json` | Every selection, assumptions, validation results, sources |
+
+The machine config deliberately has no `[extruder]`, hotend fan, part fans or LEDs — those come from your toolchanger's config generator.
 
 Copy `printer.cfg` (and `essential_macros.cfg`) to `~/printer_data/config/` on your Klipper host, then run your toolchanger's config generator (`configure.py --from-config`) to add the toolchanger files.
 
@@ -48,16 +54,18 @@ Two kinematics are supported:
 | **CoreXY** (default) | Flying gantry, fixed bed, independent X/Y belts, 4 Z motors, QUAD_GANTRY_LEVEL |
 | **Monolith** | Single belt drives X and Y together, 4 Z motors, QUAD_GANTRY_LEVEL |
 
+Bed presets are 250, 300 and 350 mm. Any other numeric size is accepted as a custom bed and derives its quad-gantry-level geometry from the bed and build dimensions.
+
 ## Carriage
 
 Two carriage options:
 
 | Carriage | Description |
 |------------|-------------|
-| **Direct wiring** (default) | Extruder, hotend fan, part fan, Z probe wired to the printer mainboard |
-| **Fly Tool-Lite CAN** | Tool-Lite CAN board on the carriage; extruder, fans, probe on the Tool-Lite MCU |
+| **Direct wiring** (default) | Extruder, hotend fan, part fan and Z probe wired to the printer mainboard |
+| **Fly Tool-Lite CAN** | Tool-Lite CAN board on the carriage; extruder, fans and probe are on the Tool-Lite MCU |
 
-With Tool-Lite, your toolchanger's config generator adds the `[mcu toolhead]` section with the CAN UUID.
+Tool-Lite is CAN-only. None of the supported mainboards has a native CAN bus, so select a USB-to-CAN adapter (`--can-adapter`); the generator warns if none is picked. With Tool-Lite, your toolchanger's config generator adds the `[mcu toolhead]` section with the CAN UUID.
 
 ## Installation
 

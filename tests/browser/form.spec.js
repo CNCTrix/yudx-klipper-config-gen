@@ -1,0 +1,476 @@
+import { test, expect } from './fixtures.js';
+
+// Generation runs the real generator through Pyodide, so it is checked on one
+// Chromium and one WebKit project; android-chromium repeats desktop's engine.
+const GENERATION_PROJECTS = ['desktop-chromium', 'iphone-webkit'];
+
+function generationOnly() {
+  test.skip(
+    !GENERATION_PROJECTS.includes(test.info().project.name),
+    'generation runs on desktop Chromium and iPhone WebKit'
+  );
+}
+
+// Stubbed generator tests must not race the offline service worker: a worker's
+// own fetch handler is invisible to page.route, so it can serve the real
+// generate.py instead of the stub.
+async function withoutServiceWorker(page) {
+  await page.addInitScript(() => {
+    navigator.serviceWorker.register = () => Promise.reject(new Error('disabled'));
+  });
+}
+
+async function downloadText(page, name) {
+  const link = page.locator(`#downloads a[download="${name}"]`);
+  const href = await link.getAttribute('href');
+  return page.evaluate(async (url) => (await fetch(url)).text(), href);
+}
+
+async function toReview(page) {
+  while (await page.locator('#next').isVisible()) await page.locator('#next').click();
+}
+
+async function toStep(page, stepNumber) {
+  for (let i = 1; i < stepNumber; i += 1) await page.locator('#next').click();
+}
+
+async function pickToolLite(page) {
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 3);
+  await page.selectOption('#carriage', 'tool-lite');
+  await page.selectOption('#can_adapter', 'btt_u2c_v2_1');
+}
+
+test('the form loads with the YUDX printer catalog', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await expect(page.locator('#progress')).toContainText('1 / 5 - Machine and size');
+  const printers = await page.locator('#printer option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(printers).toEqual(['yudx_corexy', 'yudx_monolith']);
+  await expect(page.locator('#printer')).toHaveValue('yudx_corexy');
+  await expect(page.locator('#revision')).toHaveValue('original');
+  const beds = await page.locator('#bed option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(beds).toEqual(['250', '300', '350', 'custom']);
+  const zMotors = await page.locator('#z_motors option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(zMotors).toEqual(['4']);
+});
+
+test('advanced mode reveals extra options', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await expect(page.locator('#build_x')).toHaveCount(0);
+  await expect(page.locator('#frame_outer_x')).toHaveCount(0);
+  await page.locator('#advanced-mode').check();
+  await expect(page.locator('#build_x')).toBeVisible();
+  await expect(page.locator('#build_z')).toBeVisible();
+  await expect(page.locator('#frame_outer_x')).toBeVisible();
+  await expect(page.locator('#frame_inner_x')).toBeVisible();
+  await expect(page.locator('#frame_extrusion_width')).toBeVisible();
+});
+
+test('all five steps can be navigated', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await expect(page.locator('#back')).toBeDisabled();
+  await toStep(page, 5);
+  await expect(page.locator('#progress')).toContainText('5 / 5 - Review and download');
+  await expect(page.locator('#generate')).toBeVisible();
+  await page.locator('#back').click();
+  await expect(page.locator('#progress')).toContainText('4 / 5');
+});
+
+test('a custom bed size is validated and shown in review', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#bed', 'custom');
+  await expect(page.locator('#custom_bed_size')).toBeVisible();
+  await expect(page.locator('#error-custom_bed_size')).toContainText('Enter the bed size');
+  await expect(page.locator('#next')).toBeDisabled();
+
+  await page.fill('#custom_bed_size', '-5');
+  await expect(page.locator('#error-custom_bed_size')).toContainText('greater than zero');
+  await expect(page.locator('#custom_bed_size')).toHaveClass(/invalid/);
+  await expect(page.locator('#next')).toBeDisabled();
+
+  await page.fill('#custom_bed_size', '320');
+  await expect(page.locator('#error-custom_bed_size')).toBeHidden();
+  await expect(page.locator('#next')).toBeEnabled();
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Bed: 320 mm (custom)');
+});
+
+test('a bad build size is caught before generating', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await page.fill('#build_x', '0');
+  await page.locator('#build_x').blur();
+  await expect(page.locator('#error-build_x')).toContainText('greater than zero');
+  await expect(page.locator('#next')).toBeDisabled();
+
+  await page.fill('#build_x', '280');
+  await expect(page.locator('#error-build_x')).toBeHidden();
+  await expect(page.locator('#next')).toBeEnabled();
+});
+
+test('no-probe option defaults to a physical Z endstop', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toStep(page, 4);
+  await page.selectOption('#probe', 'none');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Z homing: endstop');
+});
+
+test('a sensorless probe switches XY homing to motor stall', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toStep(page, 4);
+  await page.selectOption('#probe', 'sensorless');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('XY homing: sensorless');
+  await expect(page.locator('#step')).toContainText('Z homing: endstop');
+});
+
+test('Tool-Lite is CAN only and asks for an adapter on a non-native board', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 3);
+  await page.selectOption('#carriage', 'tool-lite');
+  await expect(page.locator('#connection')).toBeVisible();
+  const links = await page.locator('#connection option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(links).toEqual(['auto', 'can']);
+  await expect(page.locator('#can_adapter')).toBeVisible();
+  await expect(page.locator('#can_adapter option[value="btt_u2c_v2_1"]')).toHaveCount(1);
+  await page.selectOption('#can_adapter', 'btt_u2c_v2_1');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Fly Tool-Lite CAN');
+  await expect(page.locator('#step')).toContainText('Connection: can');
+  await expect(page.locator('#step')).toContainText('CAN adapter:');
+});
+
+test('choosing direct wiring hides the CAN adapter', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 3);
+  await page.selectOption('#carriage', 'tool-lite');
+  await page.selectOption('#can_adapter', 'btt_u2c_v2_1');
+  await page.selectOption('#carriage', 'none');
+  await expect(page.locator('#connection')).toHaveCount(0);
+  await expect(page.locator('#can_adapter')).toHaveCount(0);
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Carriage: Direct wiring');
+});
+
+test('the physical Z switch offers a custom X/Y position only in advanced mode', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 4);
+  await page.selectOption('#z_homing', 'endstop');
+  await expect(page.locator('#z_endstop_position')).toHaveValue('center');
+  await expect(page.locator('#z_endstop_x')).toHaveCount(0);
+  await page.selectOption('#z_endstop_position', 'custom');
+  await expect(page.locator('#z_endstop_x')).toBeVisible();
+  await expect(page.locator('#error-z_endstop_x')).toContainText('both X and Y');
+  await expect(page.locator('#next')).toBeDisabled();
+  await page.fill('#z_endstop_x', '150');
+  await page.fill('#z_endstop_y', '150');
+  await expect(page.locator('#next')).toBeEnabled();
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Z switch: 150,150');
+});
+
+test('a reload restores the selection from the URL', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await pickToolLite(page);
+  await expect(page).toHaveURL(/#s=/);
+
+  await page.reload();
+  await expect(page.locator('#advanced-mode')).toBeChecked();
+  await toStep(page, 3);
+  await expect(page.locator('#carriage')).toHaveValue('tool-lite');
+  await expect(page.locator('#can_adapter')).toHaveValue('btt_u2c_v2_1');
+});
+
+test('the last selection is restored without the URL fragment', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await pickToolLite(page);
+
+  await page.goto('/index.html');
+  await expect(page).toHaveURL(/#s=/);
+  await expect(page.locator('#advanced-mode')).toBeChecked();
+  await toStep(page, 3);
+  await expect(page.locator('#can_adapter')).toHaveValue('btt_u2c_v2_1');
+});
+
+test('a shared link restores the selection in a fresh browser', async ({ page, browser }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await pickToolLite(page);
+  const shared = page.url();
+
+  const context = await browser.newContext();
+  const fresh = await context.newPage();
+  await fresh.goto(shared);
+  await expect(fresh.locator('#advanced-mode')).toBeChecked();
+  for (let i = 1; i < 3; i += 1) await fresh.locator('#next').click();
+  await expect(fresh.locator('#can_adapter')).toHaveValue('btt_u2c_v2_1');
+  await context.close();
+});
+
+test('an unknown id in a link falls back to the default', async ({ page }) => {
+  const payload = encodeURIComponent(JSON.stringify({
+    v: 1,
+    s: {
+      advanced: true,
+      printer: 'yudx_monolith',
+      board: 'retired_board',
+      bed: 'custom',
+      custom_bed_size: '320',
+    },
+  }));
+  await page.goto(`/index.html#s=${payload}`);
+  await expect(page.locator('#advanced-mode')).toBeChecked();
+  await expect(page.locator('#printer')).toHaveValue('yudx_monolith');
+  await expect(page.locator('#bed')).toHaveValue('custom');
+  await page.locator('#next').click();
+  await expect(page.locator('#board')).toHaveValue('octopus_v1_1');
+});
+
+test('custom bed and build overrides reach the generated config', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await page.selectOption('#bed', 'custom');
+  await page.fill('#custom_bed_size', '320');
+  await page.fill('#build_z', '280');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Bed: 320 mm (custom)');
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(6, { timeout: 120000 });
+  await expect(page.locator('#downloads a[download="FRAME_FIT.md"]')).toHaveCount(0);
+
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.printer).toBe('yudx_corexy');
+  expect(manifest.selection.bed_mm).toBe('320');
+  expect(manifest.selection.custom_bed).toBe(true);
+  expect(manifest.selection.build_overridden).toBe(true);
+  expect(manifest.selection.build_area_mm).toEqual({ x: '320', y: '320', z: '280' });
+
+  const printerCfg = await downloadText(page, 'printer.cfg');
+  expect(printerCfg).toContain('position_max: 320');
+  expect(printerCfg).toContain('position_max: 280');
+  expect(printerCfg).toContain('kinematics: corexy');
+  expect(printerCfg).not.toContain('[extruder]');
+  expect(printerCfg).not.toContain('[heater_fan hotend_fan]');
+});
+
+test('a measured frame produces a fit report', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await page.fill('#frame_outer_x', '480');
+  await page.fill('#frame_outer_y', '520');
+  await page.fill('#frame_outer_z', '520');
+  await page.fill('#frame_extrusion_width', '20');
+  await page.fill('#frame_rail_x', '380');
+  await page.fill('#frame_rail_y', '380');
+  await page.fill('#frame_margin', '5');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Frame fit:');
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(7, { timeout: 120000 });
+
+  const report = await downloadText(page, 'FRAME_FIT.md');
+  expect(report).toContain('| Frame clear opening | 440 mm | 480 mm | 480 mm |');
+  expect(report).toContain('| Frame clear opening X | 440 mm | 310 mm | PASS |');
+  expect(report).toContain('All supplied measurements pass');
+  expect(report).not.toContain('Toolhead width');
+
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.frame).toEqual({
+    outer_x: '480', outer_y: '520', outer_z: '520',
+    inner_x: '', inner_y: '', inner_z: '',
+    rail_x: '380', rail_y: '380', gantry_x: '', gantry_y: '',
+    extrusion_width: '20', margin: '5',
+  });
+});
+
+test('a CAN adapter is written to the generated bundle', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await pickToolLite(page);
+  await toReview(page);
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(6, { timeout: 120000 });
+
+  const printerCfg = await downloadText(page, 'printer.cfg');
+  expect(printerCfg).toContain('# Carriage: tool-lite | Connection: can');
+  expect(printerCfg).toContain('# CAN adapter: BigTreeTech U2C V2.1');
+  expect(await downloadText(page, 'FIRMWARE.md')).toContain('CAN');
+  expect(await downloadText(page, 'WIRING_AND_BOM.md')).toContain('## Carriage and CAN');
+
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.carriage).toBe('tool-lite');
+  expect(manifest.selection.connection).toBe('can');
+  expect(manifest.selection.can_adapter).toBe('btt_u2c_v2_1');
+});
+
+test('motors, thermistor and pulley choices reach the generated bundle', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#motor_x', 'nema17_2_0');
+  await page.selectOption('#motor_z', 'custom');
+  await page.fill('#rated_z', '0.5');
+  await page.selectOption('#bed_thermistor', 'generic_3950');
+  await page.selectOption('#xy_pulley', '16');
+  await toReview(page);
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(6, { timeout: 120000 });
+  await expect(page.locator('#result-summary')).toContainText('warnings');
+
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.motion_motors.x).toEqual({ id: 'nema17_2_0' });
+  expect(manifest.selection.motion_motors.z).toEqual({ id: 'custom', rated_current: '0.5' });
+  expect(manifest.selection.bed_thermistor).toBe('generic_3950');
+  expect(manifest.selection.xy_pulley).toBe('16');
+
+  const printerCfg = await downloadText(page, 'printer.cfg');
+  expect(printerCfg).toContain('sensor_type: generic_3950');
+  expect(printerCfg).toContain('rotation_distance: 32');
+});
+
+test('no starters writes a bundle without macros', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 4);
+  await page.selectOption('#starters', 'no');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Start macros: None');
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(5, { timeout: 120000 });
+  await expect(page.locator('#downloads a[download="essential_macros.cfg"]')).toHaveCount(0);
+
+  const printerCfg = await downloadText(page, 'printer.cfg');
+  expect(printerCfg).not.toContain('[include essential_macros.cfg]');
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.starters).toBe(false);
+});
+
+test('advanced mode sets the bed heat soak in the generated config', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.locator('#advanced-mode').check();
+  await toStep(page, 4);
+  await page.fill('#bed_soak', '45');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Bed soak: 45 s');
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(6, { timeout: 120000 });
+
+  const macros = await downloadText(page, 'essential_macros.cfg');
+  expect(macros).toContain('variable_soak: 45');
+  expect(macros).toContain('G4 P{SOAK * 1000}');
+});
+
+test('generator errors are readable and point at the field', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  // Replace the generator with a stub so this exercises the error path without
+  // depending on which inputs the real validator happens to reject.
+  await withoutServiceWorker(page);
+  await page.route('**/generate.py', (route) => route.fulfill({
+    contentType: 'text/plain',
+    body: 'import sys\n\n\n'
+      + 'def main(argv=None):\n'
+      + '    print("error: bed size must be greater than zero", file=sys.stderr)\n'
+      + '    return 2\n',
+  }));
+
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#bed', 'custom');
+  await page.fill('#custom_bed_size', '320');
+  await toReview(page);
+  await page.locator('#generate').click();
+
+  await expect(page.locator('#error')).toBeVisible({ timeout: 120000 });
+  await expect(page.locator('#error')).toContainText('bed size must be greater than zero');
+  await expect(page.locator('#error')).not.toContainText('[object Object]');
+  // The failure sends the user back to the field it belongs to.
+  await expect(page.locator('#custom_bed_size')).toBeVisible();
+  await expect(page.locator('#custom_bed_size')).toHaveClass(/invalid/);
+  await expect(page.locator('#custom_bed_size')).toBeFocused();
+});
+
+test('a rejection reason opens the step that owns it', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  // The stub answers like the real CLI with --explain, printing the JSON reason
+  // on stdout, so this checks the form's reason parsing and step focus.
+  await withoutServiceWorker(page);
+  await page.route('**/generate.py', (route) => route.fulfill({
+    contentType: 'text/plain',
+    body: 'import json, sys\n\n\n'
+      + 'def main(argv=None):\n'
+      + '    print("error: board test_board exposes 3 Z driver(s); printer needs 4", file=sys.stderr)\n'
+      + '    print(json.dumps({"reason": "z-drivers", "field": "board", "details": {"board": "test_board"}}))\n'
+      + '    return 2\n',
+  }));
+
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toReview(page);
+  await page.locator('#generate').click();
+
+  await expect(page.locator('#error')).toBeVisible({ timeout: 120000 });
+  await expect(page.locator('#error')).toContainText('fewer Z drivers than the printer needs');
+  await expect(page.locator('#error')).toContainText('needs 4');
+  // The reason code sends the user to the mainboard step, not the review page.
+  await expect(page.locator('#step')).toContainText('Mainboard');
+});
+
+test('a Tool-Lite connection rejection opens the carriage step', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await withoutServiceWorker(page);
+  await page.route('**/generate.py', (route) => route.fulfill({
+    contentType: 'text/plain',
+    body: 'import json, sys\n\n\n'
+      + 'def main(argv=None):\n'
+      + '    print("Configuration error: Tool-Lite is a CAN carriage board", file=sys.stderr)\n'
+      + '    print(json.dumps({"reason": "toolhead-connection", "field": "carriage"}))\n'
+      + '    return 2\n',
+  }));
+
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toReview(page);
+  await page.locator('#generate').click();
+
+  await expect(page.locator('#error')).toBeVisible({ timeout: 120000 });
+  await expect(page.locator('#error')).toContainText('Tool-Lite is a CAN carriage board');
+  await expect(page.locator('#step')).toContainText('Carriage and CAN');
+});

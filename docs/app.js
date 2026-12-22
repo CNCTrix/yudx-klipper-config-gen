@@ -1,892 +1,1179 @@
-// YUDX Klipper Config Gen - Browser-based generator (pure JavaScript, works offline)
-// All hardware data embedded — no server, no Pyodide, no installation required.
+import { loadPyodide } from 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.mjs';
 
-// ============================================================================
-// DATA (embedded from data/*.json)
-// ============================================================================
-const pages = {
-  printers: {
-    printers: [
-      {
-        id: 'yudx_corexy',
-        name: 'YUDX CoreXY',
-        kinematics: 'corexy',
-        leveling: 'quad_gantry_level',
-        z_motors: 4,
-        short_label: 'YUDX CoreXY',
-        revisions: [
-          { id: 'original', label: 'Original', notes: 'YUDX flying-gantry CoreXY: four Z motors, QUAD_GANTRY_LEVEL, two XY drivers.' }
-        ],
-        defaults: {
-          max_velocity: '350', max_accel: '3000', max_z_velocity: '50', max_z_accel: '350', square_corner_velocity: '10.0',
-          xy_rotation_distance: '40', z_rotation_distance: '40', z_gear_ratio: '80:16', microsteps: '32', full_steps_per_rotation: '200',
-          xy_homing_speed: '25', homing_retract_dist: '5', homing_positive_dir: 'true', z_endstop_position: '-0.5', z_position_min: '-5',
-          z_homing_speed: '8', z_second_homing_speed: '3', z_homing_retract_dist: '3',
-          extruder_rotation_distance: '22.6789511', extruder_gear_ratio: '50:10',
-          qgl_speed: '100', qgl_horizontal_move_z: '10', qgl_retries: '5', qgl_retry_tolerance: '0.0075', qgl_max_adjust: '10',
-          safe_z_speed: '100', safe_z_hop: '10'
-        },
-        sizes: {
-          '250': { xy_max: '250', z_max: '210', gantry_corners: ['-60,-10', '310,320'], points: ['50,25', '50,175', '200,175', '200,25'], park: ['125','245'], x_max: '250', y_max: '250', bed_heaters: {ac_watts: '300', dc_watts: '250'} },
-          '300': { xy_max: '300', z_max: '260', gantry_corners: ['-60,-10', '360,370'], points: ['50,25', '50,225', '250,225', '250,25'], park: ['150','295'], x_max: '300', y_max: '300', bed_heaters: {ac_watts: '500', dc_watts: '360'} },
-          '350': { xy_max: '350', z_max: '310', gantry_corners: ['-60,-10', '410,420'], points: ['50,25', '50,275', '300,275', '300,25'], park: ['175','345'], x_max: '350', y_max: '350', bed_heaters: {ac_watts: '750', dc_watts: '490'} }
-        },
-        xy_drives: [{id: 'ab', label: 'AB motors (2 XY drivers)'}],
-        z_motor_options: [4]
-      },
-      {
-        id: 'yudx_monolith',
-        name: 'YUDX Monolith',
-        kinematics: 'monolith',
-        leveling: 'quad_gantry_level',
-        z_motors: 4,
-        short_label: 'YUDX Monolith',
-        revisions: [
-          { id: 'original', label: 'Original', notes: 'YUDX Monolith: single belt drives X and Y together, four Z motors, QUAD_GANTRY_LEVEL.' }
-        ],
-        defaults: {
-          max_velocity: '300', max_accel: '3000', max_z_velocity: '50', max_z_accel: '350', square_corner_velocity: '10.0',
-          xy_rotation_distance: '40', z_rotation_distance: '40', z_gear_ratio: '80:16', microsteps: '32', full_steps_per_rotation: '200',
-          xy_homing_speed: '25', homing_retract_dist: '5', homing_positive_dir: 'true', z_endstop_position: '-0.5', z_position_min: '-5',
-          z_homing_speed: '8', z_second_homing_speed: '3', z_homing_retract_dist: '3',
-          extruder_rotation_distance: '22.6789511', extruder_gear_ratio: '50:10',
-          qgl_speed: '100', qgl_horizontal_move_z: '10', qgl_retries: '5', qgl_retry_tolerance: '0.0075', qgl_max_adjust: '10',
-          safe_z_speed: '100', safe_z_hop: '10'
-        },
-        sizes: {
-          '250': { xy_max: '250', z_max: '210', gantry_corners: ['-60,-10', '310,320'], points: ['50,25', '50,175', '200,175', '200,25'], park: ['125','245'], x_max: '250', y_max: '250', bed_heaters: {ac_watts: '300', dc_watts: '250'} },
-          '300': { xy_max: '300', z_max: '260', gantry_corners: ['-60,-10', '360,370'], points: ['50,25', '50,225', '250,225', '250,25'], park: ['150','295'], x_max: '300', y_max: '300', bed_heaters: {ac_watts: '500', dc_watts: '360'} },
-          '350': { xy_max: '350', z_max: '310', gantry_corners: ['-60,-10', '410,420'], points: ['50,25', '50,275', '300,275', '300,25'], park: ['175','345'], x_max: '350', y_max: '350', bed_heaters: {ac_watts: '750', dc_watts: '490'} }
-        },
-        xy_drives: [{id: 'ab', label: 'AB motors (2 XY drivers, single belt)'}],
-        z_motor_options: [4]
-      }
-    ]
-  },
-  boards: {
-    boards: [
-      {
-        id: 'octopus_v1_1',
-        name: 'BigTreeTech Octopus V1.1',
-        confidence: 'verified',
-        sources: ['reference/klipper-octopus-v1.1.cfg', 'reference/yudx-corexy-octopus.cfg', 'reference/yudx-monolith-octopus.cfg'],
-        firmware_options: [
-          { id: 'f446_12mhz', label: 'STM32F446, 32KiB bootloader, 12MHz crystal', mcu: 'STM32F446', bootloader: '32KiB', clock: '12MHz', note: 'Some Octopus V1.1 boards ship an STM32F429 instead. Check the chip marking; F429 needs an 8MHz clock reference.', bootloader_offset_kib: 32, clock_mhz: 12 },
-          { id: 'f429_8mhz', label: 'STM32F429, 32KiB bootloader, 8MHz crystal', mcu: 'STM32F429', bootloader: '32KiB', clock: '8MHz', note: 'Only if the MCU marking actually says STM32F429.', bootloader_offset_kib: 32, clock_mhz: 8 }
-        ],
-        driver: {
-          type: 'tmc2209', mode: 'uart', sense_resistor: {default: '0.110'}, run_current: {xy: '0.8', z: '0.8', e: '0.5'},
-          extra: {interpolate: 'false', stealthchop_threshold: '0'}
-        },
-        pins: {
-          x: {step_pin: 'PF13', dir_pin: '!PF12', enable_pin: '!PF14', endstop_pin: 'PG6', driver_pin: 'PC4'},
-          y: {step_pin: 'PG0', dir_pin: '!PG1', enable_pin: '!PF15', endstop_pin: 'PG9', driver_pin: 'PD11'},
-          z0: {step_pin: 'PF11', dir_pin: '!PG3', enable_pin: '!PG5', endstop_pin: 'PG10', driver_pin: 'PC6'},
-          z1: {step_pin: 'PG4', dir_pin: 'PC1', enable_pin: '!PA0', driver_pin: 'PC7'},
-          z2: {step_pin: 'PF9', dir_pin: '!PF10', enable_pin: '!PG2', driver_pin: 'PF2'},
-          z3: {step_pin: 'PC13', dir_pin: 'PF0', enable_pin: '!PF1', driver_pin: 'PE4'},
-          e: {step_pin: 'PE2', dir_pin: 'PE3', enable_pin: '!PD4', driver_pin: 'PE1', heater_pin: 'PA2', sensor_pin: 'PF4'},
-          bed: {heater_pin: 'PB13', sensor_pin: 'PC4'},
-          controller_fan_pin: 'PC5', caselight_pin: null, fan_pin: null, hotend_fan_pin: null, probe_pin: 'PA0',
-          can: {native: false}, supply: {driver_hv: false}
-        },
-        variants: [{id: 'default', label: 'Default'}]
-      },
-      {
-        id: 'octopus_pro_v1_0',
-        name: 'BigTreeTech Octopus Pro V1.0',
-        confidence: 'verified',
-        sources: ['reference/klipper-octopus-pro-v1.0.cfg', 'reference/yudx-corexy-octopus-pro.cfg', 'reference/yudx-monolith-octopus-pro.cfg'],
-        firmware_options: [
-          { id: 'f446_12mhz', label: 'STM32F446, 32KiB bootloader, 12MHz crystal', mcu: 'STM32F446', bootloader: '32KiB', clock: '12MHz', bootloader_offset_kib: 32, clock_mhz: 12 },
-          { id: 'f429_8mhz', label: 'STM32F429, 32KiB bootloader, 8MHz crystal', mcu: 'STM32F429', bootloader: '32KiB', clock: '8MHz', note: 'Only if the MCU marking actually says STM32F429.', bootloader_offset_kib: 32, clock_mhz: 8 },
-          { id: 'f765_25mhz', label: 'STM32F765, 32KiB bootloader, 25MHz crystal', mcu: 'STM32F765', bootloader: '32KiB', clock: '25MHz', bootloader_offset_kib: 32, clock_mhz: 25 }
-        ],
-        driver: {
-          type: 'tmc2209', mode: 'uart', sense_resistor: {default: '0.110'}, run_current: {xy: '0.8', z: '0.8', e: '0.5'},
-          extra: {interpolate: 'false', stealthchop_threshold: '0'}
-        },
-        pins: {
-          x: {step_pin: 'PF13', dir_pin: '!PF12', enable_pin: '!PF14', endstop_pin: 'PG6', driver_pin: 'PC4'},
-          y: {step_pin: 'PG0', dir_pin: '!PG1', enable_pin: '!PF15', endstop_pin: 'PG9', driver_pin: 'PD11'},
-          z0: {step_pin: 'PF11', dir_pin: '!PG3', enable_pin: '!PG5', endstop_pin: 'PG10', driver_pin: 'PC6'},
-          z1: {step_pin: 'PG4', dir_pin: 'PC1', enable_pin: '!PA0', driver_pin: 'PC7'},
-          z2: {step_pin: 'PF9', dir_pin: '!PF10', enable_pin: '!PG2', driver_pin: 'PF2'},
-          z3: {step_pin: 'PC13', dir_pin: 'PF0', enable_pin: '!PF1', driver_pin: 'PE4'},
-          e: {step_pin: 'PE2', dir_pin: 'PE3', enable_pin: '!PD4', driver_pin: 'PE1', heater_pin: 'PA2', sensor_pin: 'PF4'},
-          bed: {heater_pin: 'PB13', sensor_pin: 'PC4'},
-          controller_fan_pin: 'PC5', caselight_pin: null, fan_pin: null, hotend_fan_pin: null, probe_pin: 'PA0',
-          can: {native: false}, supply: {driver_hv: false}
-        },
-        variants: [{id: 'default', label: 'Default'}]
-      },
-      {
-        id: 'spider_v2_2',
-        name: 'Fysetc Spider v2.2',
-        confidence: 'verified',
-        sources: ['reference/klipper-spider-v2.2.cfg', 'reference/yudx-corexy-spider.cfg', 'reference/yudx-monolith-spider.cfg'],
-        firmware_options: [
-          { id: 'f446_12mhz', label: 'STM32F446, 32KiB bootloader, 12MHz crystal', mcu: 'STM32F446', bootloader: '32KiB', clock: '12MHz', bootloader_offset_kib: 32, clock_mhz: 12 }
-        ],
-        driver: {
-          type: 'tmc2209', mode: 'uart', sense_resistor: {default: '0.110'}, run_current: {xy: '0.8', z: '0.8', e: '0.5'},
-          extra: {interpolate: 'false', stealthchop_threshold: '0'}
-        },
-        pins: {
-          x: {step_pin: 'PF13', dir_pin: '!PF12', enable_pin: '!PF14', endstop_pin: 'PG6', driver_pin: 'PC4'},
-          y: {step_pin: 'PG0', dir_pin: '!PG1', enable_pin: '!PF15', endstop_pin: 'PG9', driver_pin: 'PD11'},
-          z0: {step_pin: 'PF11', dir_pin: '!PG3', enable_pin: '!PG5', endstop_pin: 'PG10', driver_pin: 'PC6'},
-          z1: {step_pin: 'PG4', dir_pin: 'PC1', enable_pin: '!PA0', driver_pin: 'PC7'},
-          z2: {step_pin: 'PF9', dir_pin: '!PF10', enable_pin: '!PG2', driver_pin: 'PF2'},
-          z3: {step_pin: 'PC13', dir_pin: 'PF0', enable_pin: '!PF1', driver_pin: 'PE4'},
-          e: {step_pin: 'PE2', dir_pin: 'PE3', enable_pin: '!PD4', driver_pin: 'PE1', heater_pin: 'PA2', sensor_pin: 'PF4'},
-          bed: {heater_pin: 'PB13', sensor_pin: 'PC4'},
-          controller_fan_pin: 'PC5', caselight_pin: null, fan_pin: null, hotend_fan_pin: null, probe_pin: 'PA0',
-          can: {native: false}, supply: {driver_hv: false}
-        },
-        variants: [{id: 'default', label: 'Default'}]
-      },
-      {
-        id: 'manta_m8p_v1_1',
-        name: 'BigTreeTech Manta M8P V1.1',
-        confidence: 'verified',
-        sources: ['reference/klipper-manta-m8p-v1.1.cfg', 'reference/yudx-corexy-manta.cfg', 'reference/yudx-monolith-manta.cfg'],
-        firmware_options: [
-          { id: 'f446_32mhz', label: 'STM32F446, 32KiB bootloader, 32MHz crystal', mcu: 'STM32F446', bootloader: '32KiB', clock: '32MHz', bootloader_offset_kib: 32, clock_mhz: 32 }
-        ],
-        driver: {
-          type: 'tmc2240', mode: 'spi_bus', sense_resistor: '0.075', run_current: {xy: '0.8', z: '0.8', e: '0.5'},
-          spi_bus: 'spi2', extra: {interpolate: 'false', stealthchop_threshold: '0'}
-        },
-        pins: {
-          x: {step_pin: 'PF13', dir_pin: '!PF12', enable_pin: '!PF14', endstop_pin: 'PG6', driver_pin: 'PC4'},
-          y: {step_pin: 'PG0', dir_pin: '!PG1', enable_pin: '!PF15', endstop_pin: 'PG9', driver_pin: 'PD11'},
-          z0: {step_pin: 'PF11', dir_pin: '!PG3', enable_pin: '!PG5', endstop_pin: 'PG10', driver_pin: 'PC6'},
-          z1: {step_pin: 'PG4', dir_pin: 'PC1', enable_pin: '!PA0', driver_pin: 'PC7'},
-          z2: {step_pin: 'PF9', dir_pin: '!PF10', enable_pin: '!PG2', driver_pin: 'PF2'},
-          z3: {step_pin: 'PC13', dir_pin: 'PF0', enable_pin: '!PF1', driver_pin: 'PE4'},
-          e: {step_pin: 'PE2', dir_pin: 'PE3', enable_pin: '!PD4', driver_pin: 'PE1', heater_pin: 'PA2', sensor_pin: 'PF4'},
-          bed: {heater_pin: 'PB13', sensor_pin: 'PC4'},
-          controller_fan_pin: 'PC5', caselight_pin: null, fan_pin: null, hotend_fan_pin: null, probe_pin: 'PA0',
-          can: {native: false}, supply: {driver_hv: false}
-        },
-        variants: [{id: 'default', label: 'Default'}]
-      }
-    ]
-  },
-  probes: {
-    probes: [
-      {id: 'inductive', name: 'Inductive / proximity switch', section: 'probe', uses_pin: true, virtual_endstop: false, x_offset: '0', y_offset: '25.0', source: 'https://www.klipper3d.org/Config_Reference.html#probe', notes: ['Digital switch probe on a mainboard or toolhead-board pin.']},
-      {id: 'klicky', name: 'Klicky mechanical probe', section: 'probe', uses_pin: true, virtual_endstop: false, x_offset: '0', y_offset: '25.0', source: 'https://github.com/jlas1/Klicky-Probe', notes: ['Same Klipper section as an inductive probe; offsets depend on the mount.']},
-      {id: 'tap', name: 'TAP nozzle-contact probe', section: 'probe', uses_pin: true, virtual_endstop: false, x_offset: '0', y_offset: '0', source: 'https://github.com/VoronDesign/Voron-Tap', notes: ['Nozzle-contact switch; offsets are usually near zero but must be measured.']},
-      {id: 'bltouch', name: 'BLTouch / CR Touch', section: 'bltouch', uses_pin: true, needs_control_pin: true, virtual_endstop: true, x_offset: '0', y_offset: '25.0', source: 'https://www.klipper3d.org/BLTouch.html', notes: ['Requires a sensor pin (with pull-up) and a control pin.']},
-      {id: 'beacon', name: 'Beacon eddy-current probe', section: 'beacon', uses_pin: false, virtual_endstop: true, x_offset: '0', y_offset: '0', serial_placeholder: '/dev/serial/by-id/REPLACE_WITH_YOUR_BEACON_ID', source: 'https://docs.beacon3d.com/config', notes: ['Connects by USB serial; no MCU pin. Measure offsets and trigger distance.']},
-      {id: 'cartographer', name: 'Cartographer eddy-current probe', section: 'cartographer', uses_pin: false, virtual_endstop: true, x_offset: '0', y_offset: '21.1', serial_placeholder: '/dev/serial/by-id/REPLACE_WITH_YOUR_CARTOGRAPHER_ID', source: 'https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/', notes: ['Connects by USB serial or CAN. Set homing_retract_dist to 0 on Z.']},
-      {id: 'none', name: 'No Z probe fitted', section: 'none', uses_pin: false, virtual_endstop: false, x_offset: '0', y_offset: '0', source: 'https://www.klipper3d.org/Config_Reference.html#probe', notes: ['Z homes on a physical endstop; X/Y use their endstops unless sensorless homing is selected.']},
-      {id: 'sensorless', name: 'TMC sensorless homing (X/Y virtual endstops)', section: 'sensorless', uses_pin: false, virtual_endstop: false, x_offset: '0', y_offset: '25.0', source: 'https://www.klipper3d.org/TMC_Drivers.html#sensorless-homing', notes: ['Uses TMC StallGuard diag pins. Requires real diag pin values and SGTHRS tuning.']}
-    ]
-  },
-  can_adapters: {
-    adapters: [
-      {id: 'btt_u2c_v2_1', manufacturer: 'BigTreeTech', name: 'U2C V2.1', mcu: 'STM32F072'},
-      {id: 'fly_utoc_1', manufacturer: 'Mellow (FLY)', name: 'FLY-UTOC 1', mcu: 'RP2040'},
-      {id: 'fly_utoc_3', manufacturer: 'Mellow (FLY)', name: 'FLY-UTOC 3', mcu: 'RP2040'},
-      {id: 'fysetc_ucan', manufacturer: 'FYSETC', name: 'UCAN', mcu: 'RP2040'},
-      {id: 'isik_pican', manufacturer: "Isik's Tech", name: 'PiCAN', mcu: 'STM32F072'},
-      {id: 'isik_toquecan', manufacturer: "Isik's Tech", name: 'ToqueCAN', mcu: 'STM32F072'}
-    ]
-  },
-  thermistors: {
-    thermistors: [
-      {id: 'generic_3950', sensor_type: 'generic_3950', max_temp_c: 300},
-      {id: 'epcos_104gt2', sensor_type: 'epcos_104gt-2', max_temp_c: 300},
-      {id: 'tiny_mfy_28', sensor_type: 'tiny_mfy_28', max_temp_c: 300}
-    ]
-  },
-  mains: {
-    mains: [
-      {id: 'na_120_60', label: 'North America 120V 60Hz', voltage: 120, frequency: 60},
-      {id: 'na_240_60', label: 'North America 240V 60Hz', voltage: 240, frequency: 60},
-      {id: 'eu_230_50', label: 'Europe 230V 50Hz', voltage: 230, frequency: 50},
-      {id: 'jp_100_50', label: 'Japan 100V 50Hz', voltage: 100, frequency: 50},
-      {id: 'jp_100_60', label: 'Japan 100V 60Hz', voltage: 100, frequency: 60},
-      {id: 'tw_110_60', label: 'Taiwan 110V 60Hz', voltage: 110, frequency: 60},
-      {id: 'kr_220_60', label: 'Korea 220V 60Hz', voltage: 220, frequency: 60},
-      {id: 'br_127_60', label: 'Brazil 127V 60Hz', voltage: 127, frequency: 60}
-    ]
-  },
-  motion_motors: {
-    motors: [
-      {id: 'nema17_1_5', name: 'NEMA 17 1.5A', rated_current: '1.5', full_steps_per_rotation: '200'},
-      {id: 'nema17_2_0', name: 'NEMA 17 2.0A', rated_current: '2.0', full_steps_per_rotation: '200'},
-      {id: 'nema14_pancake_20', name: 'NEMA 14 pancake 20mm', rated_current: '1.0', full_steps_per_rotation: '200'}
-    ]
-  }
+const $ = (id) => document.getElementById(id);
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+
+let data = {};
+let rawData = {};
+let code = {};
+let pyodide = null;
+let pyStderr = [];
+let pyStdout = [];
+let step = 0;
+
+const DEFAULT_MOTION_MOTOR = 'nema17_1_5';
+
+const numericFields = {
+  custom_bed_size: { label: 'Bed size', positive: true },
+  build_x: { label: 'Build width X', positive: true },
+  build_y: { label: 'Build depth Y', positive: true },
+  build_z: { label: 'Build height Z', positive: true },
+  frame_outer_x: { label: 'Frame outer X', positive: true },
+  frame_outer_y: { label: 'Frame outer Y', positive: true },
+  frame_outer_z: { label: 'Frame outer Z', positive: true },
+  frame_inner_x: { label: 'Frame inner X', positive: true },
+  frame_inner_y: { label: 'Frame inner Y', positive: true },
+  frame_inner_z: { label: 'Frame inner Z', positive: true },
+  frame_rail_x: { label: 'Rail travel X', positive: true },
+  frame_rail_y: { label: 'Rail travel Y', positive: true },
+  frame_gantry_x: { label: 'X gantry length', positive: true },
+  frame_gantry_y: { label: 'Y gantry length', positive: true },
+  frame_extrusion_width: { label: 'Extrusion width', positive: true },
+  frame_margin: { label: 'Frame margin', nonnegative: true },
+  probe_x_offset: { label: 'Probe X offset' },
+  probe_y_offset: { label: 'Probe Y offset' },
+  z_endstop_x: { label: 'Z switch X' },
+  z_endstop_y: { label: 'Z switch Y' },
+  bed_soak: { label: 'Bed heat soak' },
+  bed_watts: { label: 'Bed heater rating', positive: true },
+  rated_x: { label: 'X motor rated current', positive: true },
+  rated_y: { label: 'Y motor rated current', positive: true },
+  rated_z: { label: 'Z motor rated current', positive: true },
+  chamber_temp: { label: 'Chamber temperature', min: -20, max: 100 },
 };
 
-// ============================================================================
-// CONFIG GENERATION (every variable is defined before use)
-// ============================================================================
+const errorFields = [
+  { pattern: /chamber temperature/i, field: 'chamber_temp', step: 0 },
+  { pattern: /bed size/i, field: 'custom_bed_size', step: 0 },
+  { pattern: /build x/i, field: 'build_x', step: 0 },
+  { pattern: /build y/i, field: 'build_y', step: 0 },
+  { pattern: /build z/i, field: 'build_z', step: 0 },
+  { pattern: /frame outer x/i, field: 'frame_outer_x', step: 0 },
+  { pattern: /frame outer y/i, field: 'frame_outer_y', step: 0 },
+  { pattern: /frame outer z/i, field: 'frame_outer_z', step: 0 },
+  { pattern: /frame inner x/i, field: 'frame_inner_x', step: 0 },
+  { pattern: /frame inner y/i, field: 'frame_inner_y', step: 0 },
+  { pattern: /frame inner z/i, field: 'frame_inner_z', step: 0 },
+  { pattern: /rail travel x/i, field: 'frame_rail_x', step: 0 },
+  { pattern: /rail travel y/i, field: 'frame_rail_y', step: 0 },
+  { pattern: /x gantry/i, field: 'frame_gantry_x', step: 0 },
+  { pattern: /y gantry/i, field: 'frame_gantry_y', step: 0 },
+  { pattern: /extrusion width/i, field: 'frame_extrusion_width', step: 0 },
+  { pattern: /frame margin/i, field: 'frame_margin', step: 0 },
+  { pattern: /probe x offset/i, field: 'probe_x_offset', step: 3 },
+  { pattern: /probe y offset/i, field: 'probe_y_offset', step: 3 },
+  { pattern: /z switch x/i, field: 'z_endstop_x', step: 3 },
+  { pattern: /z switch y/i, field: 'z_endstop_y', step: 3 },
+  { pattern: /bed heat soak/i, field: 'bed_soak', step: 3 },
+  { pattern: /bed heater rating/i, field: 'bed_watts', step: 0 },
+];
 
-function generateConfig(fd) {
-  const printer = pages.printers.printers.find(p => p.id === fd.printer);
-  const board = pages.boards.boards.find(b => b.id === fd.board);
-  const probeCfg = pages.probes.probes.find(p => p.id === fd.probe);
-  const revision = printer.revisions.find(r => r.id === fd.revision) || printer.revisions[0];
-  const g = printer.sizes[fd.bed];
-  const firmware = board.firmware_options.find(f => f.id === fd.firmware) || board.firmware_options[0];
-  const variant = board.variants.find(v => v.id === fd.variant) || board.variants[0];
-  const bedThermistor = fd.bed_thermistor ? pages.thermistors.thermistors.find(t => t.id === fd.bed_thermistor) : null;
+const fieldErrors = {};
+let busy = false;
 
-  const defaults = printer.defaults;
-  const pins = board.pins;
-  const driver = board.driver;
-
-  const today = new Date().toISOString().split('T')[0];
-
-  const probeId = fd.probe;
-  const noProbe = probeId === 'none' || probeId === 'sensorless';
-  const virtualProbe = fd.z_homing === 'probe';
-  const zeroHomingRetract = probeId === 'cartographer' || probeId === 'beacon';
-
-  let out = [];
-  out.push('# ===========================================================================');
-  out.push('# DRAFT CONFIGURATION - REVIEW EVERY SECTION BEFORE POWERING THE PRINTER');
-  out.push('# ===========================================================================');
-  out.push('# Generated: ' + today + ' by YUDX Klipper Config Gen');
-  out.push('# Machine: ' + printer.name + ' ' + revision.label + ' ' + fd.bed + 'mm on ' + board.name + ' (' + variant.label + ')');
-  out.push('# Bed: ' + fd.bed + 'mm | Build area: ' + g.x_max + ' x ' + g.y_max + ' x ' + g.z_max + ' mm');
-  out.push('# Leveling: ' + printer.leveling + ' | Z motors: ' + printer.z_motors);
-  out.push('# Homing: XY=' + fd.xy_homing + ' | Z=' + fd.z_homing + ' via ' + probeCfg.name);
-  out.push('# Mainboard: ' + board.name + ' / ' + variant.label);
-  out.push('# Firmware: ' + firmware.label);
-  out.push('# Pin data confidence: ' + board.confidence);
-  out.push('# Sources: ' + board.sources.join(', '));
-  out.push('#');
-  out.push('# Machine config: extruder, hotend fan, part fans, and LEDs come from');
-  out.push('# your toolchanger config generator, not from this generator.');
-  out.push('# Do not add them here.');
-  out.push('#');
-  out.push('# REQUIRED USER INPUT:');
-  out.push('#   1. [mcu] serial -> actual /dev/serial/by-id/... entry');
-  out.push('#   2. Run your toolchanger config generator (e.g., configure.py --from-config)');
-  out.push('#      to build the toolchanger/ folder (extruder, hotend fan, part fans, LEDs).');
-  out.push('#   3. Copy toolchanger/ next to printer.cfg on the Klipper host.');
-  out.push('#   4. Thermistor types, safe Z home XY, probe offset, PID and rotation distances');
-
-  // Warnings
-  if (board.confidence !== 'verified') {
-    out.push('# WARNING: BOARD DATA IS ' + board.confidence.toUpperCase() + ': ' + board.name + ' has no official upstream template. Verify every pin on hardware.');
+function validateField(id, value) {
+  const text = String(value === null || value === undefined ? '' : value).trim();
+  if (id === 'custom_bed_size' && state.bed === 'custom' && !text) {
+    return 'Enter the bed size in mm.';
   }
-  if (board.id === 'octopus_pro_v1_0') {
-    out.push('# WARNING: Octopus Pro V1.0 was sold with several MCUs. Confirm the chip marking before flashing.');
+  if (
+    (id === 'z_endstop_x' || id === 'z_endstop_y')
+    && state.z_endstop_position === 'custom' && !text
+  ) {
+    return 'Enter both X and Y for a custom Z switch position.';
   }
-  if (fd.carriage === 'tool-lite') {
-    out.push('# Tool-Lite carriage: your toolchanger\'s config generator adds the [mcu toolhead] section with the CAN UUID.');
+  if (id.startsWith('rated_') && state[`motor_${id.slice(6)}`] === 'custom' && !text) {
+    return 'Enter the rated current from the motor label.';
   }
-  if (probeId === 'bltouch' && (fd.probe_control_pin || '').includes('REPLACE_WITH')) {
-    out.push('# WARNING: BLTouch control pin is a placeholder; supply it before flashing.');
+  if (!text) return '';
+  const rule = numericFields[id];
+  if (!rule) return '';
+  const number = Number(text);
+  if (!Number.isFinite(number)) return `${rule.label} must be a number.`;
+  if (rule.positive && number <= 0) return `${rule.label} must be greater than zero.`;
+  if (rule.nonnegative && number < 0) return `${rule.label} cannot be negative.`;
+  if (rule.min !== undefined && number < rule.min) {
+    return `${rule.label} must be ${rule.min} or higher.`;
   }
-  if (probeId === 'beacon' || probeId === 'cartographer') {
-    out.push('# WARNING: ' + probeCfg.name + ' serial/UUID is a placeholder; fill it from ls /dev/serial/by-id/ or canbus_query.py can0.');
+  if (rule.max !== undefined && number > rule.max) {
+    return `${rule.label} must be ${rule.max} or lower.`;
   }
-  if (probeId === 'sensorless') {
-    out.push('# WARNING: Sensorless homing requires real diag pins and SGTHRS tuning before use.');
-  }
-  if (fd.z_homing === 'endstop' && probeCfg.virtual_endstop) {
-    out.push('# WARNING: ' + probeCfg.name + ' normally requires Z virtual-endstop homing; confirm a physical Z endstop is wired.');
-  }
-  if (fd.xy_homing === 'sensorless') {
-    if ((fd.xy_diag_x || '').includes('REPLACE_WITH') || (fd.xy_diag_y || '').includes('REPLACE_WITH')) {
-      out.push('# WARNING: XY uses TMC stall homing with placeholder diag pins; supply real --xy-diag-x/--xy-diag-y before homing.');
-    }
-    out.push('# Tune driver_SGTHRS / driver_SGT with SET_TMC_FIELD before relying on XY stall homing.');
-  }
-  if (noProbe) {
-    out.push('# Bed mesh omitted: no Z probe is fitted.');
-  }
-  out.push('# ===========================================================================');
-  out.push('');
-
-  // [mcu]
-  out.push('[mcu]');
-  out.push('serial: /dev/serial/by-id/REPLACE_WITH_YOUR_MCU_ID');
-  if (board.host) out.push('# Host note: ' + board.host);
-  out.push('');
-
-  // [printer]
-  out.push('[printer]');
-  out.push('kinematics: ' + printer.kinematics);
-  out.push('max_velocity: ' + defaults.max_velocity);
-  out.push('max_accel: ' + defaults.max_accel);
-  out.push('max_z_velocity: ' + defaults.max_z_velocity);
-  out.push('max_z_accel: ' + defaults.max_z_accel);
-  out.push('square_corner_velocity: ' + defaults.square_corner_velocity);
-  out.push('');
-
-  // Stepper sections: X, Y, Z motors
-  for (let i = 0; i < 2 + printer.z_motors; i++) {
-    const name = i === 0 ? 'x' : (i === 1 ? 'y' : 'z' + (i - 2));
-    const p = pins[name];
-    const klipperName = name === 'z0' ? 'z' : name;
-    out.push('[stepper_' + klipperName + ']');
-    out.push('step_pin: ' + p.step_pin);
-    out.push('dir_pin: ' + p.dir_pin);
-    out.push('enable_pin: ' + p.enable_pin);
-    out.push('microsteps: ' + defaults.microsteps);
-    if (defaults.full_steps_per_rotation !== '200') out.push('full_steps_per_rotation: ' + defaults.full_steps_per_rotation);
-
-    if (name === 'x' || name === 'y') {
-      out.push('rotation_distance: ' + defaults.xy_rotation_distance);
-      if (fd.xy_homing === 'sensorless' && (name === 'x' || name === 'y')) {
-        const diag = name === 'x' ? fd.xy_diag_x : fd.xy_diag_y;
-        out.push('endstop_pin: ' + (diag ? ('^' + diag) : 'REPLACE_WITH_XY_DIAG_PIN') + ':virtual_endstop');
-      } else {
-        out.push('endstop_pin: ' + p.endstop_pin);
-      }
-      out.push('position_min: 0');
-      out.push('position_endstop: ' + g[name + '_max']);
-      out.push('position_max: ' + g[name + '_max']);
-      out.push('homing_speed: ' + (fd.xy_homing === 'sensorless' ? 20 : defaults.xy_homing_speed));
-      out.push('homing_retract_dist: ' + (fd.xy_homing === 'sensorless' ? 0 : defaults.homing_retract_dist));
-      out.push('homing_positive_dir: ' + defaults.homing_positive_dir);
-    } else if (name.startsWith('z')) {
-      out.push('rotation_distance: ' + defaults.z_rotation_distance);
-      if (defaults.z_gear_ratio) out.push('gear_ratio: ' + defaults.z_gear_ratio);
-      const isZ0 = name === 'z0';
-      if (isZ0) {
-        if (virtualProbe) {
-          out.push('endstop_pin: probe:z_virtual_endstop');
-          if (!zeroHomingRetract) out.push('homing_retract_dist: ' + defaults.z_homing_retract_dist);
-        } else {
-          out.push('endstop_pin: ' + p.endstop_pin);
-          out.push('position_endstop: ' + defaults.z_endstop_position);
-        }
-        out.push('position_max: ' + g.z_max);
-        out.push('position_min: ' + defaults.z_position_min);
-        out.push('homing_speed: ' + defaults.z_homing_speed);
-        out.push('second_homing_speed: ' + defaults.z_second_homing_speed);
-      } else {
-        if (p.endstop_pin) out.push('endstop_pin: ' + p.endstop_pin);
-        out.push('position_endstop: ' + defaults.z_endstop_position);
-        out.push('position_max: ' + g.z_max);
-        out.push('homing_speed: ' + defaults.z_homing_speed);
-        out.push('second_homing_speed: ' + defaults.z_second_homing_speed);
-        out.push('homing_retract_dist: ' + defaults.z_homing_retract_dist);
-      }
-    }
-    out.push('');
-  }
-
-  // Driver sections for X, Y, Z motors
-  for (let i = 0; i < 2 + printer.z_motors; i++) {
-    const name = i === 0 ? 'x' : (i === 1 ? 'y' : 'z' + (i - 2));
-    const p = pins[name];
-    const klipperName = name === 'z0' ? 'z' : name;
-    const sensorless = fd.xy_homing === 'sensorless' && (name === 'x' || name === 'y');
-    const diagPin = sensorless ? (name === 'x' ? fd.xy_diag_x : fd.xy_diag_y) : null;
-
-    const driverType = driver.type;
-    const mode = driver.mode;
-    const runCurrent = driver.run_current[(name === 'x' || name === 'y') ? 'xy' : (name.startsWith('z') ? 'z' : 'e')];
-    const sense = driver.sense_resistor.default || driver.sense_resistor;
-
-    out.push('[tmc' + driverType.replace('tmc', '') + ' ' + klipperName + ']');
-    if (mode === 'uart') {
-      out.push('uart_pin: ' + p.driver_pin);
-    } else if (mode === 'spi_bus') {
-      out.push('spi_bus: ' + driver.spi_bus);
-      out.push('cs_pin: ' + p.driver_pin);
-    }
-    for (const key in (driver.extra || {})) {
-      out.push(key + ': ' + driver.extra[key]);
-    }
-    out.push('run_current: ' + runCurrent);
-    if (driverType !== 'tmc2240') out.push('sense_resistor: ' + sense);
-    if (sensorless) {
-      const diag = diagPin ? ('^' + diagPin) : '^REPLACE_WITH_DIAG_PIN';
-      if (driverType === 'tmc5160') {
-        out.push('diag1_pin: ' + diag);
-        out.push('driver_SGT: -64  # tune with SET_TMC_FIELD');
-      } else {
-        out.push('diag_pin: ' + diag);
-        out.push('driver_SGTHRS: 255  # 255 = most sensitive; tune with SET_TMC_FIELD');
-      }
-    }
-    out.push('');
-  }
-
-  // [heater_bed]
-  out.push('[heater_bed]');
-  out.push('heater_pin: ' + pins.bed.heater_pin);
-  out.push('sensor_type: ' + (bedThermistor ? bedThermistor.sensor_type : 'REPLACE_WITH_YOUR_THERMISTOR'));
-  out.push('sensor_pin: ' + pins.bed.sensor_pin);
-  out.push('max_power: 0.6');
-  out.push('min_temp: 0');
-  out.push('max_temp: 120');
-  out.push('control: pid');
-  out.push('');
-
-  // Probe section
-  if (probeId === 'bltouch') {
-    const sensor = (fd.probe_pin || 'REPLACE_WITH_YOUR_BLTOUCH_SENSOR_PIN');
-    const sensorPin = sensor.startsWith('^') ? sensor : '^' + sensor;
-    out.push('[bltouch]');
-    out.push('sensor_pin: ' + sensorPin);
-    out.push('control_pin: ' + (fd.probe_control_pin || 'REPLACE_WITH_YOUR_BLTOUCH_CONTROL_PIN'));
-    out.push('x_offset: ' + probeCfg.x_offset);
-    out.push('y_offset: ' + probeCfg.y_offset);
-    out.push('z_offset: 0');
-    out.push('speed: 10.0');
-    out.push('samples: 3');
-    out.push('sample_retract_dist: 3.0');
-    out.push('');
-  } else if (probeId === 'beacon') {
-    out.push('[beacon]');
-    out.push('serial: ' + (probeCfg.serial_placeholder || 'REPLACE_WITH_YOUR_BEACON_ID'));
-    out.push('x_offset: ' + probeCfg.x_offset);
-    out.push('y_offset: ' + probeCfg.y_offset);
-    out.push('trigger_distance: 2');
-    out.push('# Calibrate with BEACON_CALIBRATE; set home_xy_position in [safe_z_home].');
-    out.push('');
-  } else if (probeId === 'cartographer') {
-    out.push('[cartographer]');
-    out.push('mcu: cartographer');
-    out.push('x_offset: ' + probeCfg.x_offset);
-    out.push('y_offset: ' + probeCfg.y_offset);
-    out.push('verbose: no');
-    out.push('# Calibrate with CARTOGRAPHER_CALIBRATE.');
-    out.push('');
-  } else if (noProbe) {
-    out.push('# No Z probe is fitted: [stepper_z] uses the mainboard Z endstop.');
-    if (probeId === 'sensorless') {
-      out.push('# XY stall homing is available with xy_homing=sensorless; fill in the real DIAG');
-      out.push('# pins and tune driver_SGTHRS (TMC2209/2240) or driver_SGT (TMC5160) first.');
-    } else {
-      out.push('# X/Y home on their endstops; choose sensorless XY homing to use TMC stall guard.');
-    }
-    out.push('');
-  } else {
-    out.push('[probe]');
-    out.push('pin: ' + (fd.probe_pin || 'REPLACE_WITH_YOUR_PROBE_PIN'));
-    out.push('x_offset: ' + probeCfg.x_offset);
-    out.push('y_offset: ' + probeCfg.y_offset);
-    out.push('z_offset: 0');
-    out.push('speed: 10.0');
-    out.push('samples: 3');
-    out.push('samples_result: median');
-    out.push('sample_retract_dist: 3.0');
-    out.push('samples_tolerance: 0.006');
-    out.push('samples_tolerance_retries: 3');
-    out.push('');
-  }
-
-  // Fans
-  if (pins.fan_pin) {
-    out.push('[fan]');
-    out.push('pin: ' + pins.fan_pin);
-    out.push('kick_start_time: 0.5');
-    out.push('');
-  }
-  if (pins.hotend_fan_pin && fd.carriage !== 'tool-lite') {
-    out.push('# Hotend fan: size not specified; check the design\'s shroud');
-    out.push('[heater_fan hotend_fan]');
-    out.push('pin: ' + pins.hotend_fan_pin);
-    out.push('kick_start_time: 0.5');
-    out.push('heater: extruder');
-    out.push('heater_temp: 50.0');
-    out.push('');
-  }
-  if (fd.carriage !== 'tool-lite' && pins.controller_fan_pin) {
-    out.push('[heater_fan controller_fan]');
-    out.push('pin: ' + pins.controller_fan_pin);
-    out.push('kick_start_time: 0.5');
-    out.push('heater: heater_bed');
-    out.push('heater_temp: 45.0');
-    out.push('');
-  }
-
-  out.push('[idle_timeout]');
-  out.push('timeout: 1800');
-  out.push('');
-
-  // Leveling
-  out.push('[quad_gantry_level]');
-  out.push('gantry_corners:');
-  g.gantry_corners.forEach(c => out.push('  ' + c));
-  out.push('points:');
-  g.points.forEach(pt => out.push('  ' + pt));
-  out.push('speed: ' + defaults.qgl_speed);
-  out.push('horizontal_move_z: ' + defaults.qgl_horizontal_move_z);
-  out.push('retries: ' + defaults.qgl_retries);
-  out.push('retry_tolerance: ' + defaults.qgl_retry_tolerance);
-  out.push('max_adjust: ' + defaults.qgl_max_adjust);
-  out.push('');
-
-  const levelCommand = 'QUAD_GANTRY_LEVEL';
-  const homeCommand = fd.xy_homing === 'sensorless' ? 'HOME_SEQ' : 'G28';
-
-  // Sensorless homing macro
-  if (fd.xy_homing === 'sensorless') {
-    const safeX = (parseFloat(g.x_max) / 2);
-    const safeY = (parseFloat(g.y_max) / 2);
-    out.push('[gcode_macro HOME_SEQ]');
-    out.push('gcode:');
-    out.push('    G90');
-    out.push('    G28 Y0');
-    out.push('    G0 Y5 F1200');
-    out.push('    G4 P2000');
-    out.push('    G28 X0');
-    out.push('    G0 X5 F1200');
-    if (virtualProbe) out.push('    G0 X' + safeX + ' Y' + safeY + ' F6000');
-    out.push('    G28 Z0');
-    out.push('');
-  }
-
-  // Safe Z home
-  const safeX = (Math.min(parseFloat(fd.bed), parseFloat(g.x_max)) / 2);
-  const safeY = (Math.min(parseFloat(fd.bed), parseFloat(g.y_max)) / 2);
-  let homeXy, homeNote;
-  if (virtualProbe) {
-    homeXy = [safeX, safeY];
-    homeNote = '# Probe homing: usable-area centre; refine after PROBE_CALIBRATE if the probe is far from the nozzle.';
-  } else if (fd.z_endstop_x && fd.z_endstop_y) {
-    homeXy = [parseFloat(fd.z_endstop_x), parseFloat(fd.z_endstop_y)];
-    homeNote = '# Physical Z switch: Z homes at the measured switch position.';
-  } else {
-    homeXy = [safeX, safeY];
-    homeNote = '# Physical Z endstop: bed centre by default. Enter a custom switch position only if yours is elsewhere.';
-  }
-  out.push('[safe_z_home]');
-  out.push(homeNote);
-  out.push('home_xy_position: ' + homeXy[0] + ',' + homeXy[1]);
-  out.push('speed: ' + defaults.safe_z_speed);
-  out.push('z_hop: ' + defaults.safe_z_hop);
-  out.push('');
-
-  const destination = virtualProbe ? 'the probe position' : (fd.z_endstop_x && fd.z_endstop_y ? 'the switch position' : 'the bed centre');
-  out.push('[gcode_macro G32]');
-  out.push('# Final Z home after leveling: the safe Z home returns to ' + destination + '.');
-  out.push('gcode:');
-  out.push('    ' + homeCommand);
-  out.push('    ' + levelCommand);
-  out.push('    G28 Z0');
-  out.push('    G0 X' + g.park[0] + ' Y' + g.park[1] + ' Z20 F6000');
-  out.push('');
-
-  out.push('[gcode_macro PARK]');
-  out.push('gcode:');
-  out.push('    G90');
-  out.push('    G0 X' + g.park[0] + ' Y' + g.park[1] + ' Z20 F6000');
-  out.push('');
-
-  out.push('# Essential start macros, bed mesh and input-shaper starter live in their');
-  out.push('# own file so they can be edited or replaced without touching this one.');
-  out.push('[include essential_macros.cfg]');
-  out.push('');
-
-  return out.join('\n');
+  return '';
 }
 
-function generateMacros(fd) {
-  const printer = pages.printers.printers.find(p => p.id === fd.printer);
-  const g = printer.sizes[fd.bed];
-  const defaults = printer.defaults;
-  const probeCfg = pages.probes.probes.find(p => p.id === fd.probe);
-  const probeId = fd.probe;
-  const noProbe = probeId === 'none' || probeId === 'sensorless';
-  const virtualProbe = fd.z_homing === 'probe';
-  const levelCommand = 'QUAD_GANTRY_LEVEL';
-  const homeCommand = fd.xy_homing === 'sensorless' ? 'HOME_SEQ' : 'G28';
-  const parkX = g.park[0];
-  const parkY = g.park[1];
-  const today = new Date().toISOString().split('T')[0];
-
-  let out = [];
-  out.push('# ===== Essential start macros and calibration starters - review and tune =====');
-  out.push('# Generated: ' + today + ' by YUDX Klipper Config Gen');
-  out.push('# Machine: ' + printer.name + ' ' + fd.bed + 'mm');
-  out.push('#');
-
-  // PRINT_START
-  out.push('[gcode_macro PRINT_START]');
-  out.push('gcode:');
-  out.push('    M117 Printing...');
-  out.push('    ' + homeCommand);
-  out.push('    ' + levelCommand);
-  if (!noProbe) {
-    out.push('    BED_MESH_CALIBRATE');
-  }
-  out.push('    G0 X' + parkX + ' Y' + parkY + ' Z20 F6000');
-  out.push('    M117 Ready');
-  out.push('');
-
-  // PRINT_END
-  out.push('[gcode_macro PRINT_END]');
-  out.push('gcode:');
-  out.push('    M140 S0');
-  out.push('    M104 S0');
-  out.push('    G0 X' + parkX + ' Y' + parkY + ' Z20 F6000');
-  out.push('    M117 Job complete');
-  out.push('');
-
-  // BED_MESH_CALIBRATE starter (if probe)
-  if (!noProbe) {
-    out.push('[gcode_macro BED_MESH_CALIBRATE]');
-    out.push('gcode:');
-    out.push('    BED_MESH_CALIBRATE');
-    out.push('    BED_MESH_OUTPUT');
-    out.push('');
-  }
-
-  return out.join('\n');
+function showFieldError(id, message) {
+  const box = $(`error-${id}`);
+  const input = $(id);
+  if (box) { box.textContent = message || ''; box.hidden = !message; }
+  if (input) input.classList.toggle('invalid', Boolean(message));
 }
 
-// ============================================================================
-// FORM BUILDING
-// ============================================================================
-
-function option(value, label, selected) {
-  const o = document.createElement('option');
-  o.value = value;
-  o.textContent = label;
-  if (selected) o.selected = true;
-  return o;
+function applyFieldError(id) {
+  const input = $(id);
+  if (!input) return;
+  const message = validateField(id, input.value);
+  if (message) fieldErrors[id] = message; else delete fieldErrors[id];
+  showFieldError(id, message);
+  updateControls();
 }
 
-function populateSelect(id, items, valueKey, labelKey, selectedId) {
-  const sel = document.getElementById(id);
-  if (!sel) return;
-  items.forEach(it => {
-    const label = typeof labelKey === 'function' ? labelKey(it) : it[labelKey];
-    sel.appendChild(option(it[valueKey], label, it[valueKey] === selectedId));
-  });
+function updateControls() {
+  const invalid = Object.values(fieldErrors).some(Boolean);
+  $('next').disabled = invalid;
+  $('generate').disabled = invalid || busy;
 }
 
-function showStep(index) {
-  document.querySelectorAll('.form-step').forEach((el, i) => {
-    el.classList.toggle('hidden', i !== index);
-  });
+function focusFieldForError(message) {
+  const match = errorFields.find((entry) => entry.pattern.test(message));
+  if (!match) return;
+  const target = activeSteps().findIndex((item) => steps.indexOf(item) === match.step);
+  if (target === -1) return;
+  step = target;
+  renderStep();
+  if (!$(match.field)) return;
+  fieldErrors[match.field] = String(message).split('\n')[0];
+  showFieldError(match.field, fieldErrors[match.field]);
+  updateControls();
+  const input = $(match.field);
+  if (input) input.focus();
 }
 
-function onPrinterChange() {
-  const printerId = document.getElementById('printer').value;
-  const printer = pages.printers.printers.find(p => p.id === printerId);
-  if (!printer) return;
-
-  // Revisions
-  const revSel = document.getElementById('revision');
-  revSel.innerHTML = '';
-  printer.revisions.forEach(r => revSel.appendChild(option(r.id, r.label)));
-
-  // Beds
-  const bedSel = document.getElementById('bed');
-  bedSel.innerHTML = '';
-  Object.keys(printer.sizes).forEach(b => bedSel.appendChild(option(b, b + ' mm')));
-
-  // Z motors
-  const zmSel = document.getElementById('z_motors');
-  zmSel.innerHTML = '';
-  printer.z_motor_options.forEach(z => zmSel.appendChild(option(z, z + ' Z motors')));
-}
-
-function onBoardChange() {
-  const boardId = document.getElementById('board').value;
-  const board = pages.boards.boards.find(b => b.id === boardId);
-  if (!board) return;
-
-  const variantSel = document.getElementById('variant');
-  variantSel.innerHTML = '<option value="">Default</option>';
-  board.variants.forEach(v => variantSel.appendChild(option(v.id, v.label, v.id === 'default')));
-
-  const fwSel = document.getElementById('firmware');
-  fwSel.innerHTML = '<option value="">Default</option>';
-  board.firmware_options.forEach(f => fwSel.appendChild(option(f.id, f.label)));
-
-  const canNative = board.can && board.can.native;
-  const tlSel = document.getElementById('carriage');
-  const connGroup = document.getElementById('connectionGroup');
-  const canGroup = document.getElementById('canAdapterGroup');
-  if (tlSel.value === 'tool-lite') {
-    connGroup.style.display = canNative ? 'none' : 'block';
-    canGroup.style.display = 'block';
-  } else {
-    connGroup.style.display = 'none';
-    canGroup.style.display = 'none';
-  }
-}
-
-function onCarriageChange() {
-  const val = document.getElementById('carriage').value;
-  const board = pages.boards.boards.find(b => b.id === document.getElementById('board').value);
-  const canNative = board && board.can && board.can.native;
-  document.getElementById('connectionGroup').style.display = val === 'tool-lite' && !canNative ? 'block' : 'none';
-  document.getElementById('canAdapterGroup').style.display = val === 'tool-lite' ? 'block' : 'none';
-}
-
-function onProbeChange() {
-  const val = document.getElementById('probe').value;
-  const probeCfg = pages.probes.probes.find(p => p.id === val);
-  const pinGroup = document.getElementById('probePinGroup');
-  const ctrlGroup = document.getElementById('probeControlPinGroup');
-  if (probeCfg && probeCfg.uses_pin) {
-    pinGroup.style.display = 'block';
-  } else {
-    pinGroup.style.display = 'none';
-  }
-  if (probeCfg && probeCfg.needs_control_pin) {
-    ctrlGroup.style.display = 'block';
-  } else {
-    ctrlGroup.style.display = 'none';
-  }
-}
-
-// ============================================================================
-// INIT
-// ============================================================================
-
-function init() {
-  // Populate static selects
-  populateSelect('printer', pages.printers.printers, 'id', 'name');
-  populateSelect('bed', Object.keys(pages.printers.printers[0].sizes).map(b => ({id: b, label: b + ' mm'})), 'id', 'label', '300');
-  populateSelect('probe', pages.probes.probes, 'id', 'name', 'inductive');
-  populateSelect('can_adapter', pages.can_adapters.adapters, 'id', function(a) { return a.manufacturer + ' ' + a.name + ' (' + a.mcu + ')'; });
-  populateSelect('thermistor', pages.thermistors.thermistors, 'id', 'id');
-  populateSelect('mains', pages.mains.mains, 'id', 'label');
-  populateSelect('x_motor', pages.motion_motors.motors, 'id', 'name', 'nema17_1_5');
-  populateSelect('y_motor', pages.motion_motors.motors, 'id', 'name', 'nema17_1_5');
-  populateSelect('z_motor', pages.motion_motors.motors, 'id', 'name', 'nema17_1_5');
-
-  // Dynamic selects populated on change
-  onPrinterChange();
-
-  // Boards
-  const boardSel = document.getElementById('board');
-  boardSel.innerHTML = '';
-  pages.boards.boards.forEach(b => boardSel.appendChild(option(b.id, b.name)));
-  onBoardChange();
-
-  // Event listeners
-  document.getElementById('printer').addEventListener('change', onPrinterChange);
-  document.getElementById('board').addEventListener('change', onBoardChange);
-  document.getElementById('carriage').addEventListener('change', onCarriageChange);
-  document.getElementById('probe').addEventListener('change', onProbeChange);
-  document.getElementById('generateBtn').addEventListener('click', generateBundle);
-  document.getElementById('downloadMacrosBtn').addEventListener('click', downloadMacros);
-  document.getElementById('restartBtn').addEventListener('click', function() {
-    document.getElementById('result').classList.add('hidden');
-    document.getElementById('configForm').reset();
-    showStep(0);
-  });
-
-  showStep(0);
-  onProbeChange();
-  onCarriageChange();
-}
-
-// ============================================================================
-// GENERATE BUNDLE
-// ============================================================================
-
-function generateBundle() {
-  const generateBtn = document.getElementById('generateBtn');
-  generateBtn.disabled = true;
-  generateBtn.textContent = 'Generating...';
-
-  try {
-    const fd = {
-      printer: document.getElementById('printer').value,
-      revision: document.getElementById('revision').value,
-      bed: document.getElementById('bed').value,
-      board: document.getElementById('board').value,
-      variant: document.getElementById('variant').value || 'default',
-      firmware: document.getElementById('firmware').value || '',
-      carriage: document.getElementById('carriage').value,
-      connection: document.getElementById('connection').value || 'auto',
-      can_adapter: document.getElementById('can_adapter').value || '',
-      probe: document.getElementById('probe').value,
-      probe_pin: document.getElementById('probe_pin').value || '',
-      probe_control_pin: document.getElementById('probe_control_pin').value || '',
-      probe_x_offset: document.getElementById('probe_x_offset').value || '0',
-      probe_y_offset: document.getElementById('probe_y_offset').value || '25.0',
-      xy_homing: document.getElementById('xy_homing').value,
-      z_homing: document.getElementById('z_homing').value,
-      xy_diag_x: document.getElementById('xy_diag_x').value || 'REPLACE_WITH_X_DIAG_PIN',
-      xy_diag_y: document.getElementById('xy_diag_y').value || 'REPLACE_WITH_Y_DIAG_PIN',
-      z_endstop_x: document.getElementById('z_endstop_x').value || '',
-      z_endstop_y: document.getElementById('z_endstop_y').value || '',
-      bed_soak: document.getElementById('bed_soak').value || '120',
-      z_motors: parseInt(document.getElementById('z_motors').value) || 4,
-      bed_power: document.getElementById('bed_power').value || 'dc',
-      bed_watts: document.getElementById('bed_watts').value || '',
-      psu_voltage: document.getElementById('psu_voltage').value || '24',
-      mains: document.getElementById('mains').value || '',
-      enclosed: document.getElementById('enclosed').checked,
-      chamber_temp: document.getElementById('chamber_temp').value || '',
-      xy_motor_mount: document.getElementById('xy_motor_mount').value || 'chamber',
-      bed_thermistor: document.getElementById('bed_thermistor').value || '',
-      xy_pulley: document.getElementById('xy_pulley').value || '',
-      filament: document.getElementById('filament').value || '1.75',
-      starters: document.getElementById('no_starters').checked === false
-    };
-
-    const config = generateConfig(fd);
-    const macros = generateMacros(fd);
-
-    const resultDiv = document.getElementById('result');
-    resultDiv.classList.remove('hidden');
-
-    document.getElementById('configContent').textContent = config;
-
-    const dlCfg = document.getElementById('downloadBtn');
-    dlCfg.disabled = false;
-    dlCfg.onclick = function() {
-      const blob = new Blob([config], {type: 'text/plain'});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'printer.cfg';
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    const dlMacros = document.getElementById('downloadMacrosBtn');
-    dlMacros.disabled = false;
-    dlMacros.onclick = function() {
-      const blob = new Blob([macros], {type: 'text/plain'});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'essential_macros.cfg';
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-  } catch (e) {
-    console.error(e);
-    alert('Error generating config: ' + e.message);
-  } finally {
-    generateBtn.disabled = false;
-    generateBtn.textContent = 'Generate Bundle';
-  }
-}
-
-function downloadMacros() {
-  const fd = {
-    printer: document.getElementById('printer').value,
-    bed: document.getElementById('bed').value,
-    probe: document.getElementById('probe').value,
-    xy_homing: document.getElementById('xy_homing').value,
-    z_homing: document.getElementById('z_homing').value,
+function bindNumeric(id, key) {
+  const element = $(id);
+  if (!element) return;
+  const apply = () => {
+    state[key] = element.value;
+    applyFieldError(id);
   };
-  const macros = generateMacros(fd);
-  const blob = new Blob([macros], {type: 'text/plain'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'essential_macros.cfg';
-  a.click();
-  URL.revokeObjectURL(url);
+  element.addEventListener('input', apply);
+  element.addEventListener('change', apply);
 }
 
-init();
+function bindText(id, key) {
+  const element = $(id);
+  if (!element) return;
+  const apply = () => {
+    state[key] = element.value;
+    applyFieldError(id);
+  };
+  element.addEventListener('change', apply);
+}
+
+function field(id, label, control, hint) {
+  return `<div class="field"><label for="${id}">${escapeHtml(label)}</label>${control}` +
+    (hint ? `<p class="hint">${escapeHtml(hint)}</p>` : '') +
+    `<p class="field-error" id="error-${id}" hidden></p></div>`;
+}
+
+function select(id, label, options, value, hint) {
+  const html = options.map(([v, text]) =>
+    `<option value="${escapeHtml(v)}"${String(v) === String(value) ? ' selected' : ''}>${escapeHtml(text)}</option>`
+  ).join('');
+  return field(id, label, `<select id="${id}">${html}</select>`, hint);
+}
+
+function text(id, label, value, hint, type = 'text') {
+  return field(id, label,
+    `<input id="${id}" type="${type}" value="${escapeHtml(value)}">`, hint);
+}
+
+function bind(id, key, after) {
+  const element = $(id);
+  if (!element) return;
+  element.addEventListener('change', () => {
+    state[key] = element.value;
+    if (after) after();
+    renderStep();
+  });
+}
+
+function currentPrinter() {
+  return data.printers.find((p) => p.id === state.printer) || data.printers[0];
+}
+
+function currentRevision(printer) {
+  const revisions = (printer && printer.revisions) || [];
+  return revisions.find((r) => r.id === state.revision) || revisions[0] || {};
+}
+
+function currentBoard() {
+  return data.boards.find((b) => b.id === state.board) || data.boards[0];
+}
+
+function defaultMotionMotorId() {
+  return (data.motionMotors && data.motionMotors[0])
+    ? data.motionMotors[0].id : DEFAULT_MOTION_MOTOR;
+}
+
+function boardSupply(board) {
+  return (board && (board.supply || ((board.pins || {}).supply))) || {};
+}
+
+function boardDriver(board, variantId) {
+  const variant = (board.variants || []).find((v) => v.id === variantId)
+    || (board.variants || [])[0] || {};
+  return { ...(board.driver || {}), ...((variant.override || {}).driver || {}) };
+}
+
+function boardCanNative(board) {
+  const pins = (board && board.pins) || {};
+  return Boolean((board.can && board.can.native) || (pins.can && pins.can.native));
+}
+
+const HV_DRIVER_TYPES = ['tmc5160', 'tmc2160'];
+function hvDriversReady(driver) {
+  driver = driver || {};
+  const types = [driver.type, (driver.hv || {}).type].concat(
+    Object.values(driver.per_motor || {}).map((entry) => (entry || {}).type),
+  );
+  return types.some((type) => HV_DRIVER_TYPES.includes(String(type || '').toLowerCase()));
+}
+
+const state = {
+  printer: '', revision: '', bed: '300', z_motors: '4',
+  custom_bed_size: '',
+  build_x: '', build_y: '', build_z: '',
+  frame_outer_x: '', frame_outer_y: '', frame_outer_z: '',
+  frame_inner_x: '', frame_inner_y: '', frame_inner_z: '',
+  frame_rail_x: '', frame_rail_y: '', frame_gantry_x: '', frame_gantry_y: '',
+  frame_extrusion_width: '', frame_margin: '',
+  board: '', variant: '', firmware: '', psu_voltage: '24',
+  carriage: 'none', connection: 'auto', can_adapter: '',
+  probe: 'inductive', probe_pin: '', probe_control_pin: '',
+  probe_x_offset: '', probe_y_offset: '',
+  xy_homing: 'endstop', z_homing: 'probe',
+  xy_diag_x: '', xy_diag_y: '',
+  z_endstop_position: 'center', z_endstop_x: '', z_endstop_y: '',
+  motor_x: DEFAULT_MOTION_MOTOR, motor_y: DEFAULT_MOTION_MOTOR, motor_z: DEFAULT_MOTION_MOTOR,
+  rated_x: '', rated_y: '', rated_z: '',
+  bed_power: 'dc', bed_watts: '', mains: 'na_120_60',
+  enclosed: 'no', chamber_temp: '60', xy_motor_mount: 'chamber',
+  bed_thermistor: '', xy_pulley: '', filament: '1.75',
+  starters: 'yes', output_name: 'configuration', bed_soak: '', advanced: false,
+};
+
+const STATE_KEY = 'yudxcfg.selection';
+const STATE_VERSION = 1;
+const stateDefaults = { ...state };
+
+function changedState() {
+  const picks = {};
+  for (const [key, value] of Object.entries(state)) {
+    if (stateDefaults[key] !== value) picks[key] = value;
+  }
+  return picks;
+}
+
+function statePayload() {
+  return JSON.stringify({ v: STATE_VERSION, s: changedState() });
+}
+
+function readPayload(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.v !== STATE_VERSION) return null;
+    if (!parsed.s || typeof parsed.s !== 'object') return null;
+    return parsed.s;
+  } catch (error) {
+    return null;
+  }
+}
+
+function hashPayload() {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#s=')) return null;
+  try {
+    return decodeURIComponent(hash.slice(3));
+  } catch (error) {
+    return null;
+  }
+}
+
+function applyPayload(picks) {
+  let applied = false;
+  for (const [key, value] of Object.entries(picks || {})) {
+    if (!(key in state) || typeof value !== typeof state[key]) continue;
+    state[key] = value;
+    applied = true;
+  }
+  return applied;
+}
+
+// A shared link wins over the last local selection, so opening someone else's
+// URL shows their configuration rather than yours.
+function restoreState() {
+  const fromHash = readPayload(hashPayload());
+  if (fromHash) return fromHash;
+  try {
+    return readPayload(localStorage.getItem(STATE_KEY));
+  } catch (error) {
+    return null;
+  }
+}
+
+function storeState() {
+  const payload = statePayload();
+  try {
+    localStorage.setItem(STATE_KEY, payload);
+  } catch (error) {
+    // Private browsing and storage policies can refuse writes; the URL still works.
+  }
+  const hash = `#s=${encodeURIComponent(payload)}`;
+  if (window.location.hash !== hash) {
+    window.history.replaceState(null, '', hash);
+  }
+}
+
+function optionExists(options, id) {
+  return (options || []).some((item) => item.id === id);
+}
+
+// Stored ids can disappear when the data changes, so every restored value is
+// checked against the loaded catalog and replaced with the default if unknown.
+function sanitizeState() {
+  if (!data.printers.some((p) => p.id === state.printer)) {
+    state.printer = data.printers[0].id;
+  }
+  const printer = currentPrinter();
+  const revisions = printer.revisions || [];
+  if (!revisions.some((r) => r.id === state.revision)) {
+    state.revision = (revisions[0] || {}).id || '';
+  }
+  const beds = Object.keys(printer.sizes || {});
+  if (!beds.includes(String(state.bed)) && state.bed !== 'custom') {
+    state.bed = beds[0] || '300';
+  }
+  const zOptions = (printer.z_motor_options || [printer.z_motors]).map(String);
+  if (!zOptions.includes(String(state.z_motors))) {
+    state.z_motors = zOptions[0] || '4';
+  }
+  if (!data.boards.some((b) => b.id === state.board)) {
+    state.board = data.boards[0].id;
+  }
+  const board = currentBoard();
+  if (!(board.variants || []).some((item) => item.id === state.variant)) state.variant = '';
+  if (!(board.firmware_options || []).some((item) => item.id === state.firmware)) state.firmware = '';
+  if (!['none', 'tool-lite'].includes(state.carriage)) state.carriage = 'none';
+  if (!['auto', 'can'].includes(state.connection)) state.connection = 'auto';
+  if (state.can_adapter && !optionExists(data.canAdapters, state.can_adapter)) state.can_adapter = '';
+  if (state.carriage !== 'tool-lite') {
+    state.connection = 'auto';
+    state.can_adapter = '';
+  }
+  if (!data.probes.some((p) => p.id === state.probe)) {
+    state.probe = data.probes[0].id;
+  }
+  if (!['endstop', 'sensorless'].includes(state.xy_homing)) state.xy_homing = 'endstop';
+  if (!['probe', 'endstop'].includes(state.z_homing)) state.z_homing = 'probe';
+  if (['none', 'sensorless'].includes(state.probe)) state.z_homing = 'endstop';
+  if (state.probe === 'sensorless') state.xy_homing = 'sensorless';
+  if (!['center', 'custom'].includes(state.z_endstop_position)) {
+    state.z_endstop_position = state.z_endstop_x && state.z_endstop_y ? 'custom' : 'center';
+  }
+  if (state.z_endstop_x && state.z_endstop_y) state.z_endstop_position = 'custom';
+  if (state.z_endstop_position === 'center') {
+    state.z_endstop_x = '';
+    state.z_endstop_y = '';
+  }
+  for (const axis of ['x', 'y', 'z']) {
+    const pick = state[`motor_${axis}`];
+    if (pick !== 'custom' && !(data.motionMotors || []).some((m) => m.id === pick)) {
+      state[`motor_${axis}`] = defaultMotionMotorId();
+    }
+    if (state[`motor_${axis}`] !== 'custom') state[`rated_${axis}`] = '';
+  }
+  if (!['ac', 'dc'].includes(state.bed_power)) state.bed_power = 'dc';
+  if (!(data.mains || []).some((m) => m.id === state.mains)) {
+    state.mains = ((data.mains || [])[0] || {}).id || 'na_120_60';
+  }
+  if (!['no', 'yes'].includes(state.enclosed)) state.enclosed = 'no';
+  if (!/^-?\d+(\.\d+)?$/.test(state.chamber_temp)) state.chamber_temp = '60';
+  if (!['chamber', 'outside'].includes(state.xy_motor_mount)) state.xy_motor_mount = 'chamber';
+  if (state.enclosed !== 'yes') state.xy_motor_mount = 'chamber';
+  if (!['1.75', '2.85'].includes(state.filament)) state.filament = '1.75';
+  if (!['', '16', '20'].includes(state.xy_pulley)) state.xy_pulley = '';
+  if (state.bed_thermistor
+    && !(data.thermistors || []).some((t) => t.sensor_type === state.bed_thermistor)) {
+    state.bed_thermistor = '';
+  }
+  if (!['24', '48'].includes(state.psu_voltage)) state.psu_voltage = '24';
+  if (!['yes', 'no'].includes(state.starters)) state.starters = 'yes';
+  if (!state.output_name) state.output_name = 'configuration';
+  for (const key of ['custom_bed_size', 'build_x', 'build_y', 'build_z',
+    'frame_outer_x', 'frame_outer_y', 'frame_inner_x', 'frame_inner_y',
+    'frame_outer_z', 'frame_inner_z',
+    'frame_rail_x', 'frame_rail_y', 'frame_gantry_x', 'frame_gantry_y',
+    'frame_extrusion_width', 'frame_margin', 'probe_pin', 'probe_control_pin',
+    'probe_x_offset', 'probe_y_offset', 'xy_diag_x', 'xy_diag_y',
+    'z_endstop_x', 'z_endstop_y', 'bed_soak', 'chamber_temp',
+    'rated_x', 'rated_y', 'rated_z', 'bed_watts']) {
+    if (typeof state[key] !== 'string') state[key] = '';
+  }
+  state.advanced = Boolean(state.advanced);
+}
+
+const steps = [
+  { title: 'Machine and size', render: renderMachine },
+  { title: 'Mainboard', render: renderBoard },
+  { title: 'Carriage and CAN', render: renderCarriage },
+  { title: 'Probe and homing', render: renderProbe },
+  { title: 'Review and download', render: renderReview },
+];
+
+function activeSteps() {
+  return steps;
+}
+
+async function fetchText(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
+  return response.text();
+}
+
+async function boot() {
+  try {
+    const names = {
+      printers: './data/printers.json',
+      motionMotors: './data/motion_motors.json',
+      boards: './data/boards.json',
+      canAdapters: './data/can_adapters.json',
+      probes: './data/probes.json',
+      mains: './data/mains.json',
+      thermistors: './data/thermistors.json',
+    };
+    const entries = await Promise.all(Object.entries(names).map(async ([key, path]) => [
+      key, JSON.parse(await fetchText(path)),
+    ]));
+    rawData = Object.fromEntries(entries);
+    data = {
+      printers: rawData.printers.printers,
+      motionMotors: rawData.motionMotors.motors,
+      boards: rawData.boards.boards,
+      canAdapters: rawData.canAdapters.adapters,
+      probes: rawData.probes.probes,
+      mains: rawData.mains.mains,
+      thermistors: rawData.thermistors.thermistors,
+    };
+
+    const sources = [
+      './generate.py',
+      './yudxcfg/__init__.py',
+      './yudxcfg/flags.py',
+      './yudxcfg/model.py',
+      './yudxcfg/render.py',
+      './yudxcfg/validate.py',
+    ];
+    const loaded = await Promise.all(sources.map(fetchText));
+    code = Object.fromEntries(sources.map((path, i) => [path.split('/').pop(), loaded[i]]));
+
+    state.printer = data.printers[0].id;
+    state.revision = (currentPrinter().revisions[0] || {}).id || '';
+    state.board = data.boards[0].id;
+    state.probe = data.probes[0].id;
+    state.mains = ((data.mains || [])[0] || {}).id || 'na_120_60';
+    const motorDefault = defaultMotionMotorId();
+    state.motor_x = motorDefault;
+    state.motor_y = motorDefault;
+    state.motor_z = motorDefault;
+
+    applyPayload(restoreState());
+    sanitizeState();
+    $('advanced-mode').checked = state.advanced;
+
+    $('loading').hidden = true;
+    $('wizard').hidden = false;
+    renderStep();
+  } catch (error) {
+    $('loading').hidden = true;
+    showError(error);
+  }
+}
+
+function renderMachine() {
+  const printer = currentPrinter();
+  const revision = currentRevision(printer);
+  const board = currentBoard();
+  const size = (printer.sizes || {})[state.bed] || {};
+  const bedHeaters = size.bed_heaters || {};
+  const typicalBedWatts = bedHeaters[`${state.bed_power}_watts`];
+  const revisionOptions = (printer.revisions || []).map((r) => [r.id, r.label || r.id]);
+  const bedOptions = Object.keys(printer.sizes || {}).map((b) => [b, `${b} mm`])
+    .concat([['custom', 'Custom size']]);
+  const zOptions = (printer.z_motor_options || [printer.z_motors])
+    .map((z) => [String(z), `${z} Z motors`]);
+  const motorOptions = (data.motionMotors || []).map((m) => [m.id, m.name])
+    .concat([['custom', 'Custom - enter the rated current from the label']]);
+  const motors = ['x', 'y', 'z'].map((axis) => select(
+    `motor_${axis}`, `${axis.toUpperCase()} motor`, motorOptions, state[`motor_${axis}`],
+    axis === 'z'
+      ? 'Every Z motor uses the same model and rating.'
+      : 'Both X or both Y motors of the selected drive.'
+  )).join('') + ['x', 'y', 'z'].map((axis) => (state[`motor_${axis}`] === 'custom'
+    ? text(`rated_${axis}`, `${axis.toUpperCase()} motor rated current (A)`,
+      state[`rated_${axis}`],
+      'Rated current per phase, from the motor label or its datasheet.')
+    : '')).join('');
+  const motorEnvironment = state.enclosed === 'yes' ? state.xy_motor_mount : 'no';
+  const power = `
+    <h3>Bed and power</h3>
+    ${select('bed_power', 'Bed heater power', [
+      ['dc', 'DC - 24 V, switched by the mainboard'],
+      ['ac', 'AC mains - switched by an SSR'],
+    ], state.bed_power, state.bed_power === 'ac'
+      ? 'An AC bed draws mains wattage and the board only switches the SSR control.'
+      : 'A DC bed draws its wattage at 24 V through the mainboard BED output.')}
+    ${select('mains', 'Mains supply', (data.mains || []).map((m) => [m.id, m.label]), state.mains,
+      'Sizes the AC bed parts and the PSU input. Pick the supply at your wall socket.')}
+    ${text('bed_watts', 'Bed heater rating (W)', state.bed_watts,
+      typicalBedWatts
+        ? `Blank uses the typical ${typicalBedWatts} W for this bed size; check the heater label.`
+        : 'Check the heater label; the power budget needs the real rating.')}
+    ${select('bed_thermistor', 'Bed thermistor',
+      [['', 'Leave the placeholder to fill in']].concat(
+        (data.thermistors || []).map((t) => [
+          t.sensor_type,
+          `${t.sensor_type} (max ${t.max_temp_c} C)`,
+        ])),
+      state.bed_thermistor,
+      'The sensor type written to [heater_bed]; pick the sensor fitted to the bed plate, or leave it as the placeholder.')}
+    ${select('filament', 'Filament diameter', [
+      ['1.75', '1.75 mm'],
+      ['2.85', '2.85 mm'],
+    ], state.filament, 'Recorded in the bundle manifest; 1.75 mm covers almost every desktop printer.')}
+    ${select('xy_pulley', 'XY pulley teeth', [
+      ['', 'Printer profile (20T)'],
+      ['16', '16T - 32 mm per motor turn'],
+      ['20', '20T - 40 mm per motor turn'],
+    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}`;
+  const chamber = `
+    ${select('enclosed', 'Enclosure and X/Y motor location', [
+      ['no', 'Open frame'],
+      ['chamber', 'Enclosed - X/Y motors inside the chamber'],
+      ['outside', 'Enclosed - X/Y motors outside (extended rails)'],
+    ], motorEnvironment, 'Inside the chamber, the warning clears when both X/Y motors publish an ambient range covering the chamber temperature. Outside means extended rails or a belt path through the chamber wall; measure the air at each motor with the chamber hot.')}
+    ${state.enclosed === 'yes' ? text('chamber_temp', 'Chamber temperature (C)', state.chamber_temp, 'Peak air temperature in the heated volume; 60 C suits a heated chamber.') : ''}`;
+  const advanced = `
+    <h3>Build area</h3>
+    ${text('build_x', 'Build width X (mm)', state.build_x, 'Leave blank to use the bed size.')}
+    ${text('build_y', 'Build depth Y (mm)', state.build_y, 'Leave blank to use the bed size.')}
+    ${text('build_z', 'Build height Z (mm)', state.build_z, 'Leave blank for the standard height.')}
+    <h3>Frame fit (optional)</h3>
+    <p class="hint">Measure the frame if you want a fit check. The generator compares the clear opening, rail travel and gantry cut lengths with the space this bed needs, and writes FRAME_FIT.md. Leave all fields blank to skip.</p>
+    ${text('frame_outer_x', 'Frame outer X (mm)', state.frame_outer_x, 'Outside faces of the left and right extrusions.')}
+    ${text('frame_outer_y', 'Frame outer Y (mm)', state.frame_outer_y, 'Outside faces of the front and rear extrusions.')}
+    ${text('frame_outer_z', 'Frame outer Z (mm)', state.frame_outer_z, 'Outside faces of the top and bottom extrusions.')}
+    ${text('frame_inner_x', 'Frame inner X (mm)', state.frame_inner_x, 'Clear opening between the left and right extrusions.')}
+    ${text('frame_inner_y', 'Frame inner Y (mm)', state.frame_inner_y, 'Clear opening between the front and rear extrusions.')}
+    ${text('frame_inner_z', 'Frame inner Z (mm)', state.frame_inner_z, 'Clear internal height between the top and bottom extrusions.')}
+    ${text('frame_rail_x', 'X rail travel (mm)', state.frame_rail_x, 'Usable carriage travel on the X rail, not the rail overall length.')}
+    ${text('frame_rail_y', 'Y rail travel (mm)', state.frame_rail_y, 'Usable carriage travel on the Y rail, not the rail overall length.')}
+    ${text('frame_gantry_x', 'X gantry cut length (mm)', state.frame_gantry_x, 'Measured length of the extrusion that carries the X rail.')}
+    ${text('frame_gantry_y', 'Y gantry cut length (mm)', state.frame_gantry_y, 'Measured length of the extrusion that carries the Y rail.')}
+    ${text('frame_extrusion_width', 'Extrusion width (mm)', state.frame_extrusion_width, 'Profile width, for example 20 for 2020 or 30 for 3030; used to convert outer and inner sizes.')}
+    ${text('frame_margin', 'Edge clearance (mm)', state.frame_margin, 'Space to leave between the bed edge and the frame on each side; blank uses 0.')}`;
+  $('step').innerHTML = `
+    <div class="card">
+      <h2>1. Your printer</h2>
+      ${select('printer', 'Which YUDX printer do you have?',
+        data.printers.map((p) => [p.id, p.name]), state.printer,
+        `${printer.name}: ${printer.kinematics} kinematics, ${printer.leveling}.`)}
+      ${select('revision', 'Revision', revisionOptions, state.revision,
+        revision.notes || 'Board revision for this printer family.')}
+      ${select('bed', 'How big is the bed?', bedOptions, state.bed, 'Presets 250, 300 or 350 mm, or custom for any other millimetre size.')}
+      ${state.bed === 'custom'
+        ? text('custom_bed_size', 'Bed size in mm', state.custom_bed_size,
+          'Custom bed side length; leveling geometry is derived from the bed and build dimensions.')
+        : ''}
+      ${select('z_motors', 'Z motor count', zOptions, state.z_motors,
+        'YUDX printers use four Z motors with QUAD_GANTRY_LEVEL.')}
+      <h3>X, Y and Z motors</h3>
+      <p class="hint">Pick the motor on each axis, or enter its rated current from the label. The generator warns when the board's run_current is above the motor's rating; it never changes run_current itself.</p>
+      ${motors}
+      ${chamber}
+      ${power}
+      ${state.advanced ? advanced : '<p class="hint">Need custom build limits or a frame fit check? Turn on Advanced mode above.</p>'}
+    </div>`;
+  bind('printer', 'printer', () => {
+    const next = currentPrinter();
+    const revs = next.revisions || [];
+    if (!revs.some((r) => r.id === state.revision)) {
+      state.revision = (revs[0] || {}).id || '';
+    }
+    const beds = Object.keys(next.sizes || {});
+    if (!beds.includes(String(state.bed)) && state.bed !== 'custom') {
+      state.bed = beds[0] || '300';
+    }
+    const zs = (next.z_motor_options || [next.z_motors]).map(String);
+    if (!zs.includes(String(state.z_motors))) state.z_motors = zs[0] || '4';
+  });
+  ['revision', 'bed', 'z_motors'].forEach((key) => bind(key, key));
+  if (state.bed === 'custom') {
+    bindNumeric('custom_bed_size', 'custom_bed_size');
+    applyFieldError('custom_bed_size');
+  }
+  bind('enclosed', 'enclosed', () => {
+    const choice = $('enclosed').value;
+    state.enclosed = choice === 'no' ? 'no' : 'yes';
+    state.xy_motor_mount = choice === 'outside' ? 'outside' : 'chamber';
+  });
+  ['bed_power', 'mains', 'bed_thermistor', 'filament', 'xy_pulley']
+    .forEach((key) => bind(key, key));
+  if (state.enclosed === 'yes') {
+    bindNumeric('chamber_temp', 'chamber_temp');
+    applyFieldError('chamber_temp');
+  }
+  ['bed_watts'].forEach((key) => bindNumeric(key, key));
+  ['bed_watts'].forEach((key) => { if ($(key)) applyFieldError(key); });
+  ['motor_x', 'motor_y', 'motor_z'].forEach((key) => bind(key, key, () => {
+    if (state[key] !== 'custom') state[`rated_${key.slice(6)}`] = '';
+  }));
+  ['rated_x', 'rated_y', 'rated_z'].forEach((key) => bindNumeric(key, key));
+  ['rated_x', 'rated_y', 'rated_z'].forEach((key) => { if ($(key)) applyFieldError(key); });
+  ['build_x', 'build_y', 'build_z',
+    'frame_outer_x', 'frame_outer_y', 'frame_inner_x', 'frame_inner_y',
+    'frame_outer_z', 'frame_inner_z',
+    'frame_rail_x', 'frame_rail_y', 'frame_gantry_x', 'frame_gantry_y',
+    'frame_extrusion_width', 'frame_margin']
+    .forEach((key) => {
+      if ($(key)) {
+        bindNumeric(key, key);
+        applyFieldError(key);
+      }
+    });
+}
+
+function renderBoard() {
+  const board = currentBoard();
+  const variants = (board.variants || []).map((v) => [v.id, v.label || v.id]);
+  const firmwareOptions = (board.firmware_options || []).map((f) => [f.id, f.label || f.id]);
+  const selectedFirmware = (board.firmware_options || [])
+    .find((f) => f.id === state.firmware)
+    || (board.firmware_options || [])[0] || {};
+  const supply = boardSupply(board);
+  const hvReady = hvDriversReady(boardDriver(board, state.variant));
+  const supplyField = supply.driver_hv && hvReady
+    ? select('psu_voltage', 'Motor supply voltage', [
+      ['24', '24 V - one supply for everything'],
+      ['48', '48 V drivers'],
+    ], state.psu_voltage)
+    : `<p class="hint">Motor supply: 24 V. ${supply.driver_hv
+      ? 'This board has a high-voltage driver input, but no HV driver map is recorded yet.'
+      : 'This board records no high-voltage driver input.'}</p>`;
+  const advanced = `
+    ${select('variant', 'Board version', [['', 'Default (first)']].concat(variants), state.variant)}
+    ${select('firmware', 'Firmware option', [['', 'Variant default']].concat(firmwareOptions), state.firmware,
+      selectedFirmware.note || '')}
+    ${supplyField}
+    <p class="hint">Pin data confidence: ${board.confidence || 'unknown'}. Sources: ${(board.sources || []).join(', ') || 'none listed'}.</p>`;
+  $('step').innerHTML = `
+    <div class="card">
+      <h2>2. Mainboard</h2>
+      ${select('board', 'Which mainboard is in your printer?',
+        data.boards.map((b) => [b.id, b.name]), state.board)}
+      ${state.advanced ? advanced : `<p class="hint">Using the standard firmware for this board. Turn on Advanced mode for board versions, firmware choices and supply notes.</p>`}
+    </div>`;
+  bind('board', 'board', () => {
+    state.variant = '';
+    state.firmware = '';
+  });
+  bind('variant', 'variant');
+  bind('firmware', 'firmware');
+  bind('psu_voltage', 'psu_voltage');
+}
+
+function renderCarriage() {
+  const board = currentBoard();
+  const canNative = boardCanNative(board);
+  const adapterOptions = [['', 'None selected']].concat(
+    (data.canAdapters || []).map((a) => [a.id, `${a.manufacturer} ${a.name} (${a.mcu})`])
+  );
+  const advanced = state.carriage === 'tool-lite' ? `
+    ${select('connection', 'Data link', [
+      ['auto', 'Auto - CAN bus'],
+      ['can', 'CAN - native CAN or USB-to-CAN adapter'],
+    ], state.connection)}
+    ${!canNative
+      ? select('can_adapter', 'USB-to-CAN adapter', adapterOptions, state.can_adapter,
+        `The ${board.name} has no native CAN bus, so the host needs one of these.`)
+      : '<p class="hint">This mainboard has a native CAN bus; no USB-to-CAN adapter is needed.</p>'}` : '';
+  $('step').innerHTML = `
+    <div class="card">
+      <h2>3. Carriage and CAN</h2>
+      ${select('carriage', 'How is the carriage wired?', [
+        ['none', 'Direct wiring - nothing on the carriage'],
+        ['tool-lite', 'Fly Tool-Lite CAN'],
+      ], state.carriage)}
+      <p class="hint">Direct wiring runs the toolhead to the mainboard. Tool-Lite is a CAN carriage board; your toolchanger's config generator adds the [mcu toolhead] section with the CAN UUID.</p>
+      ${state.advanced ? advanced : '<p class="hint">Standard connection settings are used. Turn on Advanced mode for the data link and USB-to-CAN adapter choices.</p>'}
+    </div>`;
+  bind('carriage', 'carriage', () => {
+    if (state.carriage !== 'tool-lite') {
+      state.connection = 'auto';
+      state.can_adapter = '';
+    }
+  });
+  bind('connection', 'connection');
+  bind('can_adapter', 'can_adapter');
+}
+
+function renderProbe() {
+  const probe = data.probes.find((p) => p.id === state.probe) || data.probes[0];
+  const board = currentBoard();
+  const probePinDefault = ((board.pins || {}).probe_pin) || '';
+  const notes = (probe.notes || []).join(' ');
+  const advanced = `
+    <h3>Probe details</h3>
+    ${text('probe_x_offset', 'Probe offset from nozzle, X (mm)', state.probe_x_offset,
+      `Blank uses the ${probe.name} default (${probe.x_offset} mm).`)}
+    ${text('probe_y_offset', 'Probe offset from nozzle, Y (mm)', state.probe_y_offset,
+      `Blank uses the ${probe.name} default (${probe.y_offset} mm).`)}
+    ${text('probe_pin', 'Probe pin (leave blank to use the board default)', state.probe_pin,
+      probePinDefault ? `Board default: ${probePinDefault}.` : '')}
+    ${text('probe_control_pin', 'BLTouch control pin (BLTouch only)', state.probe_control_pin)}
+    <h3>Homing</h3>
+    ${select('xy_homing', 'How should X and Y home?', [
+      ['endstop', 'With endstops'],
+      ['sensorless', 'By motor stall'],
+    ], state.xy_homing)}
+    ${text('xy_diag_x', 'X stall pin (only for motor stall)', state.xy_diag_x)}
+    ${text('xy_diag_y', 'Y stall pin (only for motor stall)', state.xy_diag_y)}
+    ${select('z_homing', 'How should Z home?', [
+      ['probe', 'With the probe'],
+      ['endstop', 'With a Z endstop'],
+    ], state.z_homing)}
+    ${select('z_endstop_position', 'Where is the physical Z switch?', [
+      ['center', 'Bed centre (default)'],
+      ['custom', 'Custom X/Y position in mm'],
+    ], state.z_endstop_position, state.z_homing === 'probe'
+      ? 'Only used when Z homes on a physical switch.'
+      : 'The toolhead moves here before Z homes.')}
+    ${state.z_endstop_position === 'custom'
+      ? text('z_endstop_x', 'Z switch X (mm)', state.z_endstop_x, 'Measured X of the switch on the bed.')
+        + text('z_endstop_y', 'Z switch Y (mm)', state.z_endstop_y, 'Measured Y of the switch on the bed.')
+      : '<p class="hint">Z homes at the bed centre; choose Custom only if the switch is elsewhere.</p>'}
+    <h3>Essential start macros</h3>
+    ${select('starters', 'Include essential start macros?', [
+      ['yes', 'Yes - add essential_macros.cfg'],
+      ['no', 'No'],
+    ], state.starters)}
+    <p class="hint">${state.starters === 'yes'
+      ? 'A separate essential_macros.cfg with PRINT_START (heat and bed soak, home, level, mesh), PRINT_END, bed mesh and input-shaper starters. printer.cfg includes it.'
+      : 'Only the machine configuration; add your own start and end macros.'}</p>
+    ${state.starters === 'yes' ? text('bed_soak', 'Bed heat soak in PRINT_START (seconds)', state.bed_soak, 'Blank keeps the 120 s default; 0 skips the soak.') : ''}
+    <h3>Download</h3>
+    ${text('output_name', 'Name for the download', state.output_name)}`;
+  $('step').innerHTML = `
+    <div class="card">
+      <h2>4. Probe and homing</h2>
+      <p class="hint">This tells the printer how to find the bed height.</p>
+      ${select('probe', 'What do you use to find the bed?',
+        (data.probes || []).map((p) => [p.id, p.name]), state.probe, notes)}
+      ${state.advanced ? advanced : '<p class="hint">Standard settings are used. Turn on Advanced mode for offsets, pins, homing choices, start macros and the download name.</p>'}
+    </div>`;
+  bind('probe', 'probe', () => {
+    if ($('probe').value === 'sensorless') {
+      state.xy_homing = 'sensorless';
+      state.z_homing = 'endstop';
+    } else if ($('probe').value === 'none') {
+      state.z_homing = 'endstop';
+    } else if (state.xy_homing === 'sensorless') {
+      state.xy_homing = 'endstop';
+      if (state.z_homing === 'endstop') state.z_homing = 'probe';
+    }
+  });
+  ['probe_pin', 'probe_control_pin', 'xy_homing', 'xy_diag_x', 'xy_diag_y',
+    'z_homing', 'starters', 'output_name'].forEach((key) => bind(key, key));
+  bind('z_endstop_position', 'z_endstop_position', () => {
+    if (state.z_endstop_position !== 'custom') {
+      state.z_endstop_x = '';
+      state.z_endstop_y = '';
+    }
+  });
+  ['probe_x_offset', 'probe_y_offset', 'z_endstop_x', 'z_endstop_y', 'bed_soak']
+    .forEach((key) => bindNumeric(key, key));
+  if (state.z_endstop_position === 'custom') {
+    ['z_endstop_x', 'z_endstop_y'].forEach((key) => applyFieldError(key));
+  }
+}
+
+function resolvedPsuVoltage() {
+  const board = currentBoard();
+  const supply = boardSupply(board);
+  const hvReady = hvDriversReady(boardDriver(board, state.variant));
+  return supply.driver_hv && hvReady ? state.psu_voltage : '24';
+}
+
+function motionMotorSummary() {
+  const changed = ['x', 'y', 'z'].filter((axis) => {
+    const pick = state[`motor_${axis}`];
+    return pick === 'custom' || pick !== defaultMotionMotorId();
+  });
+  if (!changed.length) return '';
+  return changed.map((axis) => {
+    const pick = state[`motor_${axis}`];
+    if (pick === 'custom') {
+      return `${axis.toUpperCase()} custom ${state[`rated_${axis}`] || '?'} A`;
+    }
+    const motor = (data.motionMotors || []).find((m) => m.id === pick);
+    return `${axis.toUpperCase()} ${motor ? motor.rated_current : pick} A`;
+  }).join(', ');
+}
+
+function frameSummary() {
+  const parts = [];
+  const pair = (label, x, y) => {
+    if (x || y) parts.push(`${label} ${x || '?'}x${y || '?'} mm`);
+  };
+  pair('outer', state.frame_outer_x, state.frame_outer_y);
+  pair('inner', state.frame_inner_x, state.frame_inner_y);
+  pair('rail travel', state.frame_rail_x, state.frame_rail_y);
+  pair('gantry', state.frame_gantry_x, state.frame_gantry_y);
+  if (state.frame_extrusion_width) parts.push(`extrusion ${state.frame_extrusion_width} mm`);
+  if (state.frame_margin) parts.push(`margin ${state.frame_margin} mm`);
+  return parts.join(' - ');
+}
+
+function renderReview() {
+  const printer = currentPrinter();
+  const revision = currentRevision(printer);
+  const board = currentBoard();
+  const probe = data.probes.find((p) => p.id === state.probe) || {};
+  const thermistor = (data.thermistors || [])
+    .find((t) => t.sensor_type === state.bed_thermistor) || {};
+  const mains = (data.mains || []).find((m) => m.id === state.mains) || {};
+  const variant = (board.variants || []).find((v) => v.id === state.variant) || {};
+  const firmware = (board.firmware_options || []).find((f) => f.id === state.firmware) || {};
+  const canon = (data.canAdapters || []).find((a) => a.id === state.can_adapter) || {};
+  const rows = Object.entries({
+    'Printer': `${printer.name} (${revision.label || revision.id || 'default'})`,
+    'Kinematics': printer.kinematics,
+    'Bed': state.bed === 'custom'
+      ? `${state.custom_bed_size || '?'} mm (custom)` : `${state.bed} mm`,
+    'Z motors': String(state.z_motors),
+    'Build area': [state.build_x, state.build_y, state.build_z].filter(Boolean).join(' x ') || 'printer presets',
+    ...(frameSummary() ? { 'Frame fit': frameSummary() } : {}),
+    ...(motionMotorSummary() ? { 'Motors': motionMotorSummary() } : {}),
+    'Bed heater': `${state.bed_power.toUpperCase()}${state.bed_watts ? `, ${state.bed_watts} W` : ''}`,
+    'PSU': `${resolvedPsuVoltage()} V`,
+    'Enclosure': state.enclosed === 'yes'
+      ? `Enclosed - ${state.chamber_temp} C`
+        + (state.xy_motor_mount === 'outside' ? ' - X/Y motors outside' : '')
+      : 'Open frame',
+    'Bed thermistor': thermistor.sensor_type || 'placeholder to set',
+    'Filament': `${state.filament} mm`,
+    'XY pulleys': state.xy_pulley ? `${state.xy_pulley}T` : 'profile default',
+    'Mains': mains.label || state.mains,
+    'Mainboard': [board.name, variant.label, firmware.label].filter(Boolean).join(' / '),
+    'Carriage': state.carriage === 'tool-lite' ? 'Fly Tool-Lite CAN' : 'Direct wiring',
+    ...(state.carriage === 'tool-lite' ? {
+      'Connection': state.connection === 'can' ? 'can' : 'can (auto)',
+    } : {}),
+    ...(state.can_adapter ? { 'CAN adapter': canon.name || state.can_adapter } : {}),
+    'Probe': probe.name || state.probe,
+    'XY homing': state.xy_homing,
+    'Z homing': state.z_homing,
+    ...(state.z_homing === 'endstop'
+      ? { 'Z switch': state.z_endstop_position === 'custom'
+        ? `${state.z_endstop_x},${state.z_endstop_y}` : 'Bed centre (default)' } : {}),
+    'Start macros': state.starters === 'yes'
+      ? 'Essential (essential_macros.cfg)' : 'None',
+    ...(state.starters === 'yes' && state.bed_soak
+      ? { 'Bed soak': `${state.bed_soak} s` } : {}),
+    'Download name': state.output_name,
+  }).map(([key, value]) => `<div><strong>${escapeHtml(key)}:</strong> ${escapeHtml(value || '-')}</div>`).join('');
+  $('step').innerHTML = `<div class="card"><h2>Review and download</h2><div class="review">${rows}</div>
+    <p class="hint">Machine-only output: the extruder, hotend fan, part fans and LEDs come from your toolchanger's config generator. Generation runs locally in this browser. You still need a computer to install the files, flash firmware and calibrate the printer.</p></div>`;
+}
+
+function renderStep() {
+  const list = activeSteps();
+  const current = list[step];
+  if (!current) { step = 0; return; }
+  current.render();
+  $('progress').textContent = `${step + 1} / ${list.length} - ${current.title}`;
+  $('back').disabled = step === 0;
+  const last = step === list.length - 1;
+  $('next').hidden = last;
+  $('generate').hidden = !last;
+  // Fields hidden by the current mode or printer must not keep a stale error
+  // that would block Next/Generate.
+  for (const id of Object.keys(fieldErrors)) {
+    if (!$(id)) delete fieldErrors[id];
+  }
+  for (const id of Object.keys(numericFields)) {
+    if ($(id)) showFieldError(id, fieldErrors[id] || '');
+  }
+  updateControls();
+  storeState();
+}
+
+function buildArgs() {
+  const safeName = state.output_name.replace(/[^A-Za-z0-9_-]/g, '_') || 'configuration';
+  const bedArg = state.bed === 'custom' ? state.custom_bed_size : state.bed;
+  const printer = currentPrinter();
+  const args = [
+    '--printer', state.printer,
+    '--bed', bedArg,
+    '--board', state.board,
+    '--out', `out/${safeName}`,
+  ];
+  const add = (flag, value) => {
+    if (value !== '' && value !== null && value !== undefined) args.push(flag, String(value));
+  };
+  add('--revision', state.revision);
+  if (String(state.z_motors) !== String(printer.z_motors)) {
+    args.push('--z-motors', String(state.z_motors));
+  }
+  add('--build-x', state.build_x);
+  add('--build-y', state.build_y);
+  add('--build-z', state.build_z);
+  add('--frame-outer-x', state.frame_outer_x);
+  add('--frame-outer-y', state.frame_outer_y);
+  add('--frame-outer-z', state.frame_outer_z);
+  add('--frame-inner-x', state.frame_inner_x);
+  add('--frame-inner-y', state.frame_inner_y);
+  add('--frame-inner-z', state.frame_inner_z);
+  add('--frame-rail-x', state.frame_rail_x);
+  add('--frame-rail-y', state.frame_rail_y);
+  add('--frame-gantry-x', state.frame_gantry_x);
+  add('--frame-gantry-y', state.frame_gantry_y);
+  add('--frame-extrusion-width', state.frame_extrusion_width);
+  add('--frame-margin', state.frame_margin);
+  add('--variant', state.variant);
+  add('--firmware', state.firmware);
+  if (resolvedPsuVoltage() !== '24') args.push('--psu-voltage', resolvedPsuVoltage());
+  if (state.carriage !== 'none') {
+    args.push('--carriage', state.carriage);
+    if (state.connection !== 'auto') args.push('--connection', state.connection);
+    add('--can-adapter', state.can_adapter);
+  }
+  if (state.bed_power !== 'dc') args.push('--bed-power', state.bed_power);
+  if (state.mains && state.mains !== 'na_120_60') args.push('--mains', state.mains);
+  if (state.enclosed === 'yes') {
+    args.push('--enclosed');
+    add('--chamber-temp', state.chamber_temp);
+    if (state.xy_motor_mount === 'outside') args.push('--xy-motor-mount', 'outside');
+  }
+  add('--bed-thermistor', state.bed_thermistor);
+  if (state.filament !== '1.75') args.push('--filament', state.filament);
+  if (state.xy_pulley) args.push('--xy-pulley', state.xy_pulley);
+  add('--bed-watts', state.bed_watts);
+  ['x', 'y', 'z'].forEach((axis) => {
+    const pick = state[`motor_${axis}`];
+    if (pick === 'custom') add(`--${axis}-rated-current`, state[`rated_${axis}`]);
+    else if (pick !== defaultMotionMotorId()) args.push(`--${axis}-motor`, pick);
+  });
+  args.push('--probe', state.probe);
+  add('--probe-pin', state.probe_pin);
+  add('--probe-control-pin', state.probe_control_pin);
+  add('--probe-x-offset', state.probe_x_offset);
+  add('--probe-y-offset', state.probe_y_offset);
+  args.push('--xy-homing', state.xy_homing, '--z-homing', state.z_homing);
+  add('--xy-diag-x', state.xy_diag_x);
+  add('--xy-diag-y', state.xy_diag_y);
+  if (state.z_homing === 'endstop' && state.z_endstop_position === 'custom') {
+    add('--z-endstop-x', state.z_endstop_x);
+    add('--z-endstop-y', state.z_endstop_y);
+  }
+  if (state.starters === 'yes') add('--bed-soak', state.bed_soak);
+  else args.push('--no-starters');
+  args.push('--explain');
+  args.push('--fail-on-errors');
+  return { args, safeName };
+}
+
+async function generate() {
+  const { args, safeName } = buildArgs();
+  const button = $('generate');
+  busy = true;
+  button.textContent = 'Generating... (first load may take a minute)';
+  updateControls();
+  $('error').hidden = true;
+  $('error').textContent = '';
+  pyStderr = [];
+  pyStdout = [];
+  try {
+    if (!pyodide) {
+      pyodide = await loadPyodide({
+        indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/',
+        stdout: (line) => { pyStdout.push(String(line)); console.log(line); },
+        stderr: (line) => { pyStderr.push(String(line)); console.error(line); },
+      });
+      const encode = (text) => new TextEncoder().encode(text);
+      pyodide.FS.mkdirTree('/generator/yudxcfg');
+      pyodide.FS.mkdirTree('/generator/data');
+      pyodide.FS.mkdirTree('/work');
+      pyodide.FS.writeFile('/generator/generate.py', encode(code['generate.py']));
+      for (const name of ['__init__.py', 'flags.py', 'model.py', 'render.py', 'validate.py']) {
+        pyodide.FS.writeFile(`/generator/yudxcfg/${name}`, encode(code[name]));
+      }
+      const dataFiles = {
+        printers: 'printers',
+        motionMotors: 'motion_motors',
+        boards: 'boards',
+        canAdapters: 'can_adapters',
+        probes: 'probes',
+        mains: 'mains',
+        thermistors: 'thermistors',
+      };
+      for (const [name, value] of Object.entries(rawData)) {
+        pyodide.FS.writeFile(
+          `/generator/data/${dataFiles[name]}.json`, encode(JSON.stringify(value))
+        );
+      }
+      pyodide.runPython(`
+import sys, os
+sys.path.insert(0, "/generator")
+os.chdir("/work")
+      `);
+    }
+
+    pyodide.globals.set('argv', args);
+    await pyodide.runPythonAsync(`
+import generate
+rc = generate.main(list(argv))
+    `);
+    const rc = Number(pyodide.globals.get('rc'));
+    if (rc !== 0) {
+      const lines = pyStderr.map((line) => String(line).trim()).filter(Boolean);
+      const notice = pyStdout.map((line) => String(line).trim()).filter(Boolean).join('\n');
+      let explained = null;
+      const brace = notice.indexOf('{');
+      if (brace >= 0) {
+        try { explained = JSON.parse(notice.slice(brace)); } catch (error) { explained = null; }
+      }
+      const configLine = [...lines].reverse().find((line) => line.startsWith('Configuration error:'));
+      const errorLine = [...lines].reverse().find((line) => /error:/i.test(line));
+      const failure = new Error(
+        configLine || errorLine || lines.slice(-12).join('\n') || `Generator exited with code ${rc}.`
+      );
+      failure.explained = explained;
+      throw failure;
+    }
+
+    const folder = `/work/out/${safeName}`;
+    const files = ['printer.cfg', 'essential_macros.cfg', 'FIRMWARE.md', 'VERIFY.md', 'WIRING_AND_BOM.md', 'FRAME_FIT.md', 'manifest.json']
+      .filter((name) => pyodide.FS.analyzePath(`${folder}/${name}`).exists);
+    const manifest = JSON.parse(new TextDecoder().decode(
+      pyodide.FS.readFile(`${folder}/manifest.json`)
+    ));
+    const summary = manifest.validation || {};
+    $('result-summary').textContent =
+      `${summary.errors?.length || 0} errors, ${summary.warnings?.length || 0} warnings. ` +
+      'Fill the listed user-input values before powering the printer.';
+
+    $('downloads').innerHTML = files.map((name) => {
+      const bytes = pyodide.FS.readFile(`${folder}/${name}`);
+      const blob = new Blob([bytes], { type: name.endsWith('.json') ? 'application/json' : 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      return `<a href="${url}" download="${name}">Download ${name}</a>`;
+    }).join('');
+
+    $('wizard').hidden = true;
+    $('result').hidden = false;
+  } catch (error) {
+    showError(error, error && error.explained);
+  } finally {
+    busy = false;
+    button.textContent = 'Generate bundle';
+    updateControls();
+  }
+}
+
+// --explain returns a reason code, so the form can say what does not fit and
+// open the step that owns the choice instead of dumping the raw generator line.
+const reasonSteps = {
+  'unknown-printer': 0, 'unknown-revision': 0, 'unknown-bed': 0,
+  'z-motor-option': 0,
+  'motion-motor': 0, 'bed-power': 0, 'mains': 0, 'unknown-thermistor': 0,
+  'unknown-board': 1, 'unknown-variant': 1, 'unknown-firmware': 1,
+  'psu-voltage': 1, 'z-drivers': 1,
+  'carriage': 2, 'toolhead-connection': 2, 'can-adapter': 2,
+  'can-adapter-connection': 2, 'connection-without-toolhead': 2,
+  'unknown-probe': 3, 'homing': 3, 'z-endstop': 3,
+};
+
+const reasonHints = {
+  'unknown-printer': 'Pick a printer from the catalog.',
+  'unknown-revision': 'Pick a revision that exists for this printer.',
+  'unknown-bed': 'Pick a bed size this printer supports.',
+  'unknown-board': 'Pick a mainboard from the catalog.',
+  'unknown-variant': 'Pick a board version from the catalog.',
+  'unknown-firmware': 'Pick a firmware option this board supports.',
+  'z-motor-option': 'This printer does not offer the requested number of Z motors.',
+  'z-drivers': 'This mainboard has fewer Z drivers than the printer needs.',
+  'carriage': 'Carriage must be direct wiring or Fly Tool-Lite CAN.',
+  'toolhead-connection': 'Tool-Lite is a CAN carriage board; use the CAN data link.',
+  'can-adapter': 'This mainboard has no native CAN bus; pick a USB-to-CAN adapter.',
+  'can-adapter-connection': 'A USB-to-CAN adapter only applies with the Tool-Lite CAN carriage.',
+  'connection-without-toolhead': 'A data link only applies with the Tool-Lite CAN carriage.',
+  'unknown-probe': 'Pick a probe from the list.',
+  'homing': 'Pick a supported homing method for this probe.',
+  'z-endstop': 'Enter both the X and Y position of a custom Z switch.',
+  'psu-voltage': 'This mainboard does not support the selected supply voltage.',
+  'mains': 'Pick a mains supply from the list.',
+  'unknown-thermistor': 'Pick a bed thermistor from the list.',
+  'bed-power': 'Bed heater power must be DC or AC.',
+  'motion-motor': 'Pick a listed motor or enter a custom rated current.',
+};
+
+function reasonHint(reason) {
+  return reasonHints[reason] || '';
+}
+
+function focusReason(reason) {
+  const target = reasonSteps[reason];
+  if (target === undefined) return;
+  const available = activeSteps();
+  let index = available.findIndex((item) => steps.indexOf(item) === target);
+  if (index === -1) {
+    for (let stepIndex = target - 1; stepIndex >= 0 && index === -1; stepIndex -= 1) {
+      index = available.findIndex((item) => steps.indexOf(item) === stepIndex);
+    }
+  }
+  if (index === -1) return;
+  step = index;
+  renderStep();
+}
+
+function showError(error, explained) {
+  let message = error && error.message;
+  if (message && typeof message === 'object') {
+    try { message = JSON.stringify(message); } catch (error2) { message = String(message); }
+  }
+  if (!message) message = String(error);
+  const hint = explained ? reasonHint(explained.reason) : '';
+  $('error').hidden = false;
+  $('error').textContent = `Something went wrong:\n${hint ? hint + '\n' : ''}${message}`;
+  if (!$('wizard').hidden) {
+    if (explained) focusReason(explained.reason);
+    focusFieldForError(message);
+  }
+}
+
+$('advanced-mode').addEventListener('change', (event) => {
+  state.advanced = event.target.checked;
+  step = 0;
+  renderStep();
+});
+$('back').addEventListener('click', () => {
+  if (step > 0) { step -= 1; renderStep(); }
+});
+$('next').addEventListener('click', () => {
+  if (step < activeSteps().length - 1) { step += 1; renderStep(); }
+});
+$('generate').addEventListener('click', generate);
+window.addEventListener('hashchange', () => {
+  const picks = readPayload(hashPayload());
+  if (!picks) return;
+  applyPayload(picks);
+  sanitizeState();
+  $('advanced-mode').checked = state.advanced;
+  step = 0;
+  renderStep();
+});
+
+boot();

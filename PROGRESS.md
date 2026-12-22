@@ -1,7 +1,6 @@
 # Progress — YUDX Klipper Config Gen
 
-Agent rule: this file holds the current state only. History is in
-[PROGRESS-archive.md](PROGRESS-archive.md), and every revision is in `CHANGELOG.md`.
+Agent rule: this file holds the current state only. Every revision is in git history.
 
 Location: `G:\Projects\yudx-klipper-config-gen` only; the OneDrive copy is retired.
 Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS.md`.
@@ -9,59 +8,71 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 ## Tech stack
 
 - Python 3.10+ standard library only (no third-party packages)
-- `generate.py` CLI entry point; `yudxcfg/` package with `model.py`, `render.py`,
-  `validate.py`, `geometry.py`, `ingest.py`, `flags.py`; all hardware data in
-  `data/*.json`
-- Browser-based generator via pure JavaScript in `docs/app.js` — all hardware
-  data embedded, works entirely offline in the browser (no Pyodide, no server)
-- GitHub Pages serves `/docs/` for the web form
+- `generate.py` CLI entry point; `yudxcfg/` package (`model.py`, `render.py`,
+  `validate.py`, `flags.py`); all hardware data in `data/*.json`
+- `docs/` is the GitHub Pages site root: five-step guided wizard
+  (`index.html`, `app.js`, `styles.css`) runs the real Python generator in the
+  browser with Pyodide and fetches the same `generate.py`, `yudxcfg/*.py` and
+  `data/*.json` files (kept as copies under `docs/`). Offline shell via `sw.js`
+- Live form: `https://cnctrix.github.io/yudx-klipper-config-gen/`
+- Playwright browser tests in `tests/browser/` (Chromium desktop + Android, WebKit
+  iPhone); workflows `test.yml`, `browser-tests.yml`, `live-smoke.yml`
 - GPL-3.0
 
 ## What works now
 
 - **Standalone machine config generator** — no dependencies on `yudx-klipper` or
-  any other repo
-- **YUDX printer families**: CoreXY (`yudx_corexy`) and Monolith (`yudx_monolith`)
-  with geometry tables, defaults, bed sizes (250/300/350 mm)
-- **YUDX mode is default**: machine-only `printer.cfg`, no `[extruder]`,
-  `[heater_fan hotend_fan]`, `[fan]`, `[neopixel]` sections — those come from
-  the user's toolchanger config generator
-- **Carriage**: direct wiring (`none`) or Fly Tool-Lite CAN (`tool-lite`) with
-  optional USB-to-CAN adapter selection
-- **All advanced options from `data/flags.json`**: mainboard variant/firmware,
-  Z motor count, bed thermistor, bed power (DC/AC), PSU voltage, mains supply,
-  enclosure/chamber temp, XY motor mount, pulley teeth, filament diameter,
-  probe pin/control pin/offsets, X/Y DIAG pins for sensorless homing, Z
-  endstop position, bed soak, and more
-- **Probe types**: inductive, Klicky, TAP, BLTouch/CR Touch, Beacon,
-  Cartographer, none, TMC sensorless — each with correct Klipper section
-- **Driver sections**: TMC2209 UART and TMC2240 SPI bus with diag_pin for
-  sensorless homing, per-motor run_current and sense_resistor
-- **`docs/` folder**: browser-based guided form (`docs/index.html` + `docs/app.js`)
-  — users can build a `printer.cfg` entirely in the browser at
-  `https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html`; works on
-  desktop and mobile, offline after load
-- **CI**: `test.yml` runs unit tests on push; `live-smoke.yml` checks deployed
-  files return HTTP 200 daily
+  any other repo. YUDX mode is default: machine-only `printer.cfg` with no
+  `[extruder]`, hotend fan, part fans or LEDs; controller fan is kept.
+- **YUDX printer families**: CoreXY (`yudx_corexy`) and Monolith (`yudx_monolith`),
+  4 Z motors with QUAD_GANTRY_LEVEL, bed presets 250/300/350 mm.
+- **Custom bed size**: any numeric `--bed` value is accepted; quad-gantry-level
+  geometry is derived from the bed and build dimensions with a measured-geometry
+  warning. `--build-x/y/z` overrides rebuild the geometry.
+- **Boards**: `octopus_v1_1`, `octopus_pro_v1_0`, `manta_m8p_v1_1`, `spider_v2_2`
+  with verified 24 V TMC2209 UART maps; none has a native CAN bus.
+- **Carriage**: direct wiring (`none`) or CAN-only Fly Tool-Lite (`tool-lite`).
+  Connection must be `auto`/`can`; a USB-to-CAN adapter is selectable and
+  validated (warning when missing on a non-native board), and written to the
+  manifest, `printer.cfg`, `FIRMWARE.md` and `WIRING_AND_BOM.md`.
+- **Guided web wizard**: Machine and size, Mainboard, Carriage and CAN, Probe and
+  homing, Review and download. Advanced mode exposes every option (build area,
+  frame fit, motors and rated currents, variant/firmware, connection/adapter,
+  probe offsets/pins, homing, Z switch position, bed soak, output name).
+  Custom bed has its own numeric field. State restores from the URL hash and
+  localStorage; invalid links fall back to defaults. Generator errors are shown
+  readably, with `--explain` reason codes opening the owning step/field.
+- **Frame fit**: `FRAME_FIT.md` is only written when frame measurements are
+  supplied (stale copies are removed); it compares clear opening, rail travel and
+  gantry cuts with the bed/build requirement and has no bogus toolhead rows.
+- **Motion motors**: named NEMA models or custom rated current per axis, with
+  run_current-vs-rating warnings.
+- **CLI**: `--matrix` (42 bundles, 0 validation errors), `--from-manifest`
+  roundtrip, `--explain`, `--fail-on-errors`, `--no-starters` (verified bug fix:
+  `resolve()` now stores `starters` on Selection).
+- **Data fix**: restored YUDX-specific pin maps for the four boards (bed,
+  controller fan, probe pins) and YUDX Octopus/Manta/Spider confidence + sources.
 
-## Verification state
+## Verification state (2026-12-22)
 
-- Local unit suite: 9 tests pass (`python -m unittest discover -s tests`)
-- Generator manually verified: produces machine-only `printer.cfg` with no
-  `[extruder]` section, `[include toolchanger/*.cfg]` comment, YUDX-specific
-  user input instructions
-- Web form tested: `docs/app.js` loads in browser, all config sections generate
-  correctly for every printer/board/probe/homing combination, no undefined
-  variables; download produces valid `printer.cfg` and `essential_macros.cfg`
-- Tested configurations: CoreXY + Monolith, all 4 boards, all firmware options,
-  inductive/Klicky/TAP/BLTouch/Beacon/Cartographer/none/sensorless probes,
-  endstop + sensorless XY homing, tool-lite + direct carriage, TMC2209 UART
-  and TMC2240 SPI drivers
-- Nothing has run on a physical printer; this is a config generator only
+- Unit tests: 25 tests pass (`python -m unittest discover -s tests`), covering
+  machine-only output, CAN-only Tool-Lite, adapter/connection validation, custom
+  bed, build overrides, Z motor options, motion motors, frame-fit pass/fail/derive,
+  manifest roundtrip and `--no-starters`.
+- Browser tests: 73 passed, 11 skipped (generation-only tests on Android and
+  offline test on non-Chromium) across desktop-chromium, iphone-webkit and
+  android-chromium. Covers 5-step navigation, advanced options, custom bed and
+  build validation, Tool-Lite/adapter, probe/homing, state restore/shared links,
+  generation of custom bed, frame fit, CAN adapter, motors/thermistor/pulley,
+  no-start/no-starters, bed soak, error field focus and `--explain` reason focus.
+- Offline reload + generation verified on desktop Chromium.
+- Matrix: 42 bundles written, 0 validation errors.
+- Docs copies hashes verified equal to root `generate.py`, `yudxcfg/*.py`,
+  `data/*.json` (sync these after editing root backend files).
+- Nothing has run on a physical printer; this is a config generator only.
 
 ## Exact next step
 
-Verify the deployed web form at
-`https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html` loads and
-generates a config on desktop and mobile; enable GitHub Pages for `docs/` if not
-already live.
+Push `main`; confirm the `Browser tests (mobile + desktop)` and `Live smoke test`
+workflows pass, and spot-check the deployed form at
+`https://cnctrix.github.io/yudx-klipper-config-gen/` on a phone.

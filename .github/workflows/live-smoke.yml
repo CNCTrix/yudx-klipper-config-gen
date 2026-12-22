@@ -5,6 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: '0 0 * * *'  # daily
+  workflow_dispatch:
 
 jobs:
   smoke:
@@ -12,28 +13,67 @@ jobs:
     steps:
       - name: Check Pages files return HTTP 200
         run: |
-          for url in \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/app.js" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/styles.css" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/sw.js" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/printers.json" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/boards.json" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/probes.json" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/data/flags.json" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/__init__.py" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/flags.py" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/model.py" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/render.py" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/validate.py" \
-            "https://cnctrix.github.io/yudx-klipper-config-gen/docs/yudxcfg/generate.py"
-          do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+          set -euo pipefail
+          base="https://cnctrix.github.io/yudx-klipper-config-gen"
+          paths=(
+            "/"
+            "/index.html"
+            "/app.js"
+            "/sw.js"
+            "/styles.css"
+            "/.nojekyll"
+            "/generate.py"
+            "/yudxcfg/__init__.py"
+            "/yudxcfg/flags.py"
+            "/yudxcfg/model.py"
+            "/yudxcfg/render.py"
+            "/yudxcfg/validate.py"
+            "/data/printers.json"
+            "/data/motion_motors.json"
+            "/data/boards.json"
+            "/data/can_adapters.json"
+            "/data/probes.json"
+            "/data/mains.json"
+            "/data/thermistors.json"
+            "/data/flags.json"
+          )
+          for path in "${paths[@]}"; do
+            code=""
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$base$path" || true)
+              if [ "$code" = "200" ]; then break; fi
+              sleep 10
+            done
             if [ "$code" != "200" ]; then
-              echo "FAIL: $url returned $code"
+              echo "::error::Live file missing: $path (HTTP $code)"
               exit 1
             fi
-            echo "OK: $url"
+            echo "OK $path"
           done
+
+      - name: Check data content
+        run: |
+          set -euo pipefail
+          base="https://cnctrix.github.io/yudx-klipper-config-gen"
+          tmp=$(mktemp -d)
+          curl -fsS "$base/data/printers.json" -o "$tmp/printers.json"
+          grep -q 'yudx_corexy' "$tmp/printers.json"
+          grep -q 'yudx_monolith' "$tmp/printers.json"
+          curl -fsS "$base/data/boards.json" -o "$tmp/boards.json"
+          grep -q 'octopus_v1_1' "$tmp/boards.json"
+          grep -q 'manta_m8p_v1_1' "$tmp/boards.json"
+          curl -fsS "$base/data/can_adapters.json" -o "$tmp/can_adapters.json"
+          grep -q 'btt_u2c_v2_1' "$tmp/can_adapters.json"
+          curl -fsS "$base/yudxcfg/flags.py" -o "$tmp/flags.py"
+          grep -q '^FLAGS = {' "$tmp/flags.py"
+          curl -fsS "$base/app.js" -o "$tmp/app.js"
+          grep -q './yudxcfg/flags.py' "$tmp/app.js"
+          grep -q './data/can_adapters.json' "$tmp/app.js"
+          grep -q './generate.py' "$tmp/app.js"
+          curl -fsS "$base/sw.js" -o "$tmp/sw.js"
+          grep -q './yudxcfg/flags.py' "$tmp/sw.js"
+          grep -q './data/can_adapters.json' "$tmp/sw.js"
+          grep -q './generate.py' "$tmp/sw.js"
+          curl -fsS "$base/index.html" -o "$tmp/index.html"
+          grep -q 'app.js' "$tmp/index.html"
+          echo "Live data content OK"
