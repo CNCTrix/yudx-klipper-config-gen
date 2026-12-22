@@ -232,10 +232,10 @@ function generateConfig(fd) {
   const printer = pages.printers.printers.find(p => p.id === fd.printer);
   const board = pages.boards.boards.find(b => b.id === fd.board);
   const probeCfg = pages.probes.probes.find(p => p.id === fd.probe);
-  const revision = printer.revisions.find(r => r.id === fd.revision || 'original');
+  const revision = printer.revisions.find(r => r.id === fd.revision) || printer.revisions[0];
   const g = printer.sizes[fd.bed];
-  const firmware = board.firmware_options.find(f => f.id === fd.firmware);
-  const variant = board.variants.find(v => v.id === fd.variant || 'default');
+  const firmware = board.firmware_options.find(f => f.id === fd.firmware) || board.firmware_options[0];
+  const variant = board.variants.find(v => v.id === fd.variant) || board.variants[0];
   const bedThermistor = fd.bed_thermistor ? pages.thermistors.thermistors.find(t => t.id === fd.bed_thermistor) : null;
 
   const defaults = printer.defaults;
