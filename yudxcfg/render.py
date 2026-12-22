@@ -171,8 +171,9 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         warnings.append(
             "Octopus Pro V1.0 was sold with several MCUs. Confirm the chip marking before flashing."
         )
+    out = []
     if sel.carriage == "tool-lite":
-        warnings.append(
+        out.extend(
             "Tool-Lite carriage: your toolchanger's config generator adds the "
             "[mcu toolhead] section with the CAN UUID."
         )
@@ -235,7 +236,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         "#   1. [mcu] serial -> actual /dev/serial/by-id/... entry",
     ]
     out.append(f"#   2. Run your toolchanger's config generator on this printer.cfg")
-    out.append("#      to build the toolchanger files (extruder, hotend fan, part fans, LEDs).")
+    out.append("#      then convert_config.py and configure.py --from-config to build")
+    out.append("#      the toolchanger/ folder (extruder, hotend fan, part fans, LEDs).")
     out.append("#   3. Copy toolchanger/ next to printer.cfg on the Klipper host.")
     out.append("#   4. Thermistor types, safe Z home XY, probe offset, PID and rotation distances")
     for warning in warnings:
@@ -365,7 +367,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     if fan_pin:
         out.extend(["[fan]", f"pin: {fan_pin}", "kick_start_time: 0.5", ""])
     hotend_fan_pin = pins.get("hotend_fan_pin")
-    if hotend_fan_pin and sel.carriages != "tool-lite":
+    if hotend_fan_pin and sel.carriage != "tool-lite":
         # Hotend fan on Tool-Lite is on the Tool-Lite MCU, configured by your toolchanger's config generator
         out.append(
             f"# Hotend fan: size not specified; check the design's shroud"
@@ -540,7 +542,8 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
     )
     home_command = "HOME_SEQ" if sel.xy_homing == "sensorless" else "G28"
     park_x, park_y = geometry["park"]
-    out = [
+    out = []
+    out += [
         "# ===== Essential start macros and calibration starters - review and tune =====",
         f"# Generated: {generated_on} by config gen",
         f"# Machine: {sel.name}",
@@ -608,4 +611,408 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
         "# shaper_damping_ratio: 0.1",
         "",
     ])
+    return "\n".join(out).rstrip() + "\n"
+
+
+def render_firmware_md(selection: Selection, generated_on: str | None = None) -> str:
+    """Render FIRMWARE.md - MCU, bootloader, clock reference, driver settings,
+    bed/build area, CAN/USB setup, pin-data sources, compatibility warnings."""
+    sel = selection
+    generated_on = generated_on or date.today().isoformat()
+    pins = sel.pins
+    driver = sel.hv_driver or sel.driver
+    board = sel.board
+    firmware = sel.firmware
+    toolhead = sel.carriage == "tool-lite"
+
+    out = [
+        "# Firmware - Klipper MCU Configuration",
+        "",
+        f"Generated: {generated_on} by config gen",
+        f"Machine: {sel.name}",
+        f"Board: {board['name']} / {sel.variant['label']}",
+        f"MCU: {firmware['mcu']}",
+        f"Bootloader: {firmware['bootloader']}",
+        f"Clock: {firmware['clock']} MHz",
+        f"Pin data confidence: {board['confidence']}",
+        "",
+        "## Source files:",
+        *[
+            f"- {s}" for s in board["sources"]
+        ],
+        "",
+        "## Kconfig settings (make menuconfig)",
+        "",
+        "### Micro-controller",
+        f"- Architecture: {board.get('architecture', 'STMicroelectronics STM32')}",
+        f"- Processor model: {firmware.get('mcu', 'STM32F446')}",
+        f"- Bootloader offset: {firmware.get('bootloader', '32KiB')}",
+        f"- Clock reference: {firmware.get('clock', '8 MHz crystal')}",
+        "",
+        "### Communication interface",
+    ]
+
+    if toolhead:
+        out.extend([
+            "- Communication interface: CAN bus",
+            f"- CAN RX gpio: 1",
+            f"- CAN TX gpio: 0",
+            f"- CAN bus speed: 1000000",
+        ])
+    else:
+        out.extend([
+            "- Communication interface: USB (serial)",
+        ])
+
+    out.extend([
+        "",
+        "### Stepper settings",
+        "- Optimize stepper code for 'step on both edges': enable",
+        "- GPIO pins to set at micro-controller startup: Not set",
+        "",
+        "## Driver configuration",
+    ])
+
+    driver_type = driver.get("type", "tmc2209")
+    driver_mode = driver.get("mode", "uart")
+    run_current = driver.get("run_current", {})
+    sense = driver.get("sense_resistor", "0.110")
+
+    out.extend([
+        f"- Driver type: {driver_type}",
+        f"- Driver mode: {driver_mode}",
+        f"- Sense resistor: {sense}",
+        "",
+        "### Per-axis run current",
+    ])
+
+    for role in ("x", "y", "z0", "z1", "z2", "z3"):
+        if role in pins:
+            rc = run_current.get(role, run_current.get("xy", "0.8"))
+            out.append(f"- {role.upper()}: {rc} A")
+
+    out.extend([
+        "",
+        "## Flash command",
+    ])
+
+    if toolhead:
+        out.extend([
+            "```bash",
+            "~/klippy-env/bin/python ~/katapult/scripts/flashtool.py \\",
+            "  -i can0 -u <toolhead-uuid> -f ~/klipper/out/klipper.bin",
+            "```",
+            "",
+            "# Replace <toolhead-uuid> with the UUID from canbus_query.py can0",
+            "",
+        ])
+    else:
+        out.extend([
+            "```bash",
+            "make flash FLASH_DEVICE=0483:df11",
+            "```",
+            "",
+            "# For STM32F446 in DFU mode (hold BOOT, press RESET, release BOOT)",
+            "",
+        ])
+
+    out.extend([
+        "## Communication setup",
+    ])
+
+    if toolhead:
+        out.extend([
+            "### CAN bus (Tool-Lite CAN carriage)",
+            f"- Bitrate: 1000000",
+            f"- Interface: can0",
+            f"- Termination: 120 Ω at each end (adapter + Tool-Lite)",
+            "",
+        ])
+    else:
+        out.extend([
+            "### USB",
+            f"- Device path: /dev/serial/by-id/REPLACE_WITH_YOUR_MCU_ID",
+            f"- Baud rate: 250000",
+            "",
+        ])
+
+    out.extend([
+        "## Power budget",
+        f"- Bed heater: {sel.bed_watts or 'TBD'} W",
+        f"- Hotend heater: {sel.hotend_watts or 'TBD'} W (per heater)",
+        f"- PSU voltage: {sel.psu_voltage} V",
+        "",
+        "## Compatibility warnings",
+        "",
+        "- Verify all pin assignments against your board's silkscreen before powering on.",
+        "- Replace all `REPLACE_WITH_*` placeholders with actual values from your hardware.",
+        "- Klipper will not start until all placeholders are replaced.",
+        "",
+        "## Next steps",
+        "",
+        "1. Flash the firmware to your mainboard (and Tool-Lite if applicable).",
+        "2. Copy printer.cfg to your Klipper host and replace placeholders with real values.",
+        "3. Run `FIRMWARE_RESTART` and verify MCUs connect.",
+        "4. Follow docs/VERIFY.md for commissioning checks.",
+        "5. Run your toolchanger's configure.py --from-config to add toolchanger files.",
+        "",
+    ])
+    return "\n".join(out).rstrip() + "\n"
+
+
+def render_verify_md(selection: Selection, generated_on: str | None = None) -> str:
+    """Render VERIFY.md - On-printer commissioning checklist."""
+    sel = selection
+    generated_on = generated_on or date.today().isoformat()
+    probe_cfg = sel.probe or {}
+    probe_id = probe_cfg.get("id", "inductive")
+    no_probe = probe_id in ("none", "sensorless")
+
+    out = [
+        "# Verification - Commissioning Checklist",
+        "",
+        f"Generated: {generated_on} by config gen",
+        f"Machine: {sel.name}",
+        "",
+        "## Before powering on",
+        "",
+        "- [ ] All pin assignments verified against board silkscreen",
+        "- [ ] All `REPLACE_WITH_*` placeholders replaced with real values",
+        "- [ ] Heater fuses installed and rated correctly",
+        "- [ ] Ground star point established (single ground reference)",
+        "- [ ] All heater and thermistor pairs verified with multimeter",
+        "- [ ] Emergency stop functional",
+        "",
+        "## Initial power-up",
+        "",
+        "1. Power on the host (Pi/CB/CM5) and verify it boots.",
+        "2. Start Klipper: `sudo systemctl start klipper`",
+        "3. Connect to Mainsail/Fluidd and verify the web interface loads.",
+        "4. In the Machine panel, verify all MCUs connect (no `Unable to connect` errors).",
+        "5. Check `HEAT_STATUS` shows all heaters with correct sensor readings.",
+        "",
+        "## Axis movement tests",
+        "",
+        "6. Home X axis: `G28 X` - verify it moves toward the endstop and stops.",
+        "7. Home Y axis: `G28 Y` - verify it moves toward the endstop and stops.",
+        "8. Home Z axis: `G28 Z` - verify it moves toward the probe/endstop and stops.",
+        "9. Jog X +10 mm: `G0 X10` - verify movement in correct direction.",
+        "10. Jog Y +10 mm: `G0 Y10` - verify movement in correct direction.",
+        "11. Jog Z +5 mm: `G0 Z5` - verify movement in correct direction.",
+        "12. Verify motor directions are correct (no axis moves opposite to expected).",
+        "",
+        "## Probe calibration",
+        "",
+        "13. Run `PROBE_CALIBRATE` and follow the on-screen prompts.",
+        "14. Record the Z offset: `Z offset = <value>` mm.",
+        "15. Run `PROBE_CALIBRATE` again to confirm consistency.",
+        "",
+    ]
+
+    if not no_probe:
+        out.extend([
+            "## Bed mesh calibration",
+            "",
+            "16. Home all axes: `G28`.",
+            "17. Run `BED_MESH_CALIBRATE`.",
+            "18. Review the mesh map in Mainsail/Fluids for anomalies.",
+            "",
+        ])
+
+    out.extend([
+        "## Toolchanger integration",
+        "",
+        "19. Run your toolchanger's config generator (`configure.py --from-config`)",
+        "    to add toolchanger files (`tool_0.cfg`...`tool_7.cfg`, `00_config.cfg`, etc.).",
+        "20. Copy toolchanger/ next to printer.cfg on the Klipper host.",
+        "21. Run `FIRMWARE_RESTART` and verify all MCUs connect.",
+        "22. Run `TOOLCHANGER_STATUS` and verify all 8 tools are detected.",
+        "",
+        "## First tool change",
+        "",
+        "23. Cold tool change: `CHANGE_TOOL TOOL=1` - verify the tool changes successfully.",
+        "24. Verify the new tool's heater and thermistor are active.",
+        "25. Repeat for all 8 tools (T0 through T7).",
+        "",
+        "## Print readiness",
+        "",
+        "26. Run a calibration print (cold, no filament) to verify all systems.",
+        "27. Run a test print with filament to verify extrusion and cooling.",
+        "",
+        "## Sign-off",
+        "",
+        "- [ ] All axes home correctly",
+        "- [ ] All axes move in correct directions",
+        "- [ ] Probe calibrates consistently",
+        "- [ ] All 8 tools change successfully",
+        "- [ ] All heaters heat and hold temperature",
+        "- [ ] All fans spin and cool correctly",
+        "- [ ] Bed mesh calibrates (if probe fitted)",
+        "- [ ] First print completes successfully",
+        "",
+    ])
+    return "\n".join(out).rstrip() + "\n"
+
+
+def render_wiring_md(selection: Selection, generated_on: str | None = None) -> str:
+    """Render WIRING_AND_BOM.md - Wiring and bill of materials."""
+    sel = selection
+    generated_on = generated_on or date.today().isoformat()
+    pins = sel.pins
+    board = sel.board
+
+    out = [
+        "# Wiring and Bill of Materials",
+        "",
+        f"Generated: {generated_on} by config gen",
+        f"Machine: {sel.name}",
+        f"Mainboard: {board['name']} / {sel.variant['label']}",
+        f"Carriage: {sel.carriage.replace('-', ' ').title()}",
+        "",
+        "## Mainboard pinout",
+        "",
+        "| Function | Pin | Section |",
+        "|----------|-----|---------|",
+    ]
+
+    # X axis
+    x = pins.get("x", {})
+    out.append(f"| X step | {x.get('step_pin', 'N/A')} | [stepper_x] |")
+    out.append(f"| X dir | {x.get('dir_pin', 'N/A')} | [stepper_x] |")
+    out.append(f"| X enable | {x.get('enable_pin', 'N/A')} | [stepper_x] |")
+    out.append(f"| X endstop | {x.get('endstop_pin', 'N/A')} | [stepper_x] |")
+    out.append(f"| X driver | {x.get('driver_pin', 'N/A')} | [tmc... stepper_x] |")
+
+    # Y axis
+    y = pins.get("y", {})
+    out.append(f"| Y step | {y.get('step_pin', 'N/A')} | [stepper_y] |")
+    out.append(f"| Y dir | {y.get('dir_pin', 'N/A')} | [stepper_y] |")
+    out.append(f"| Y enable | {y.get('enable_pin', 'N/A')} | [stepper_y] |")
+    out.append(f"| Y endstop | {y.get('endstop_pin', 'N/A')} | [stepper_y] |")
+    out.append(f"| Y driver | {y.get('driver_pin', 'N/A')} | [tmc... stepper_y] |")
+
+    # Z axes
+    for i in range(sel.z_motors):
+        z_key = f"z{i}" if i > 0 else "z0"
+        z = pins.get(z_key, {})
+        z_name = f"Z{i}" if i > 0 else "Z"
+        out.append(f"| {z_name} step | {z.get('step_pin', 'N/A')} | [stepper_{z_key}] |")
+        out.append(f"| {z_name} dir | {z.get('dir_pin', 'N/A')} | [stepper_{z_key}] |")
+        out.append(f"| {z_name} enable | {z.get('enable_pin', 'N/A')} | [stepper_{z_key}] |")
+        out.append(f"| {z_name} endstop | {z.get('endstop_pin', 'N/A')} | [stepper_{z_key}] |")
+        out.append(f"| {z_name} driver | {z.get('driver_pin', 'N/A')} | [tmc... stepper_{z_key}] |")
+
+    # Bed
+    bed = pins.get("bed", {})
+    out.append(f"| Bed heater | {bed.get('heater_pin', 'N/A')} | [heater_bed] |")
+    out.append(f"| Bed thermistor | {bed.get('sensor_pin', 'N/A')} | [heater_bed] |")
+
+    # Probe
+    probe_pin = sel.probe_pin
+    out.append(f"| Probe | {probe_pin or 'N/A'} | [probe] |")
+
+    # Fans
+    fan_pin = pins.get("fan_pin")
+    if fan_pin:
+        out.append(f"| Part fan | {fan_pin} | [fan] |")
+
+    hotend_fan_pin = pins.get("hotend_fan_pin")
+    if hotend_fan_pin:
+        out.append(f"| Hotend fan | {hotend_fan_pin} | [heater_fan hotend_fan] |")
+
+    controller_fan_pin = pins.get("controller_fan_pin")
+    if controller_fan_pin:
+        out.append(f"| Controller fan | {controller_fan_pin} | [heater_fan controller_fan] |")
+
+    out.extend([
+        "",
+        "## Power budget",
+        "",
+        "| Component | Power | Current (24V) |",
+        "|-----------|-------|---------------|",
+        f"| Bed heater | {sel.bed_watts or 'TBD'} W | ~{int((float(sel.bed_watts) if sel.bed_watts else 360) / 24)} A |",
+        f"| Hotend heaters | {sel.hotend_watts or 'TBD'} W (per heater) | ~{int((float(sel.hotend_watts) if sel.hotend_watts else 48) / 24)} A (each) |",
+        f"| MCU + electronics | ~5-10 W | ~0.2-0.4 A |",
+        f"| Motors (4 stepper) | ~20-40 W | ~0.8-1.7 A |",
+        "| **Total estimated** | **~150-250 W** | **~6-10 A** |",
+        "",
+        "## Fusing recommendations",
+        "",
+        "| Circuit | Fuse | Wire gauge |",
+        "|---------|------|------------|",
+        "| Bed heater | 10-15 A | 14-16 AWG |",
+        "| Hotend heaters (each) | 5 A | 16-18 AWG |",
+        "| Motors + electronics | 5 A | 16-18 AWG |",
+        "| Main supply | 20 A | 12 AWG |",
+        "",
+        "## Grounding",
+        "",
+        "- Single ground star point at the PSU negative terminal.",
+        "- All MCU grounds connect to the star point.",
+        "- Do not daisy-chain grounds between boards.",
+        "- Cable shields grounded at the host end only.",
+        "",
+        "## Next steps",
+        "",
+        "1. Verify all pin assignments against your board's silkscreen.",
+        "2. Verify wire gauges match fuse ratings.",
+        "3. Verify ground star point is correct.",
+        "4. Power on and verify all MCUs connect.",
+        "",
+    ])
+    return "\n".join(out).rstrip() + "\n"
+
+
+def render_frame_fit_md(selection: Selection, generated_on: str | None = None) -> str:
+    """Render FRAME_FIT.md - Optional measured frame fit check."""
+    sel = selection
+    generated_on = generated_on or date.today().isoformat()
+
+    out = [
+        "# Frame Fit - Measured Fit Check",
+        "",
+        f"Generated: {generated_on} by config gen",
+        f"Machine: {sel.name}",
+        "",
+        "## Frame measurements",
+        "",
+        "| Measurement | Value (mm) | Notes |",
+        "|-------------|------------|-------|",
+        f"| Frame outer X | {sel.frame_outer_x or 'Not measured'} | |",
+        f"| Frame outer Y | {sel.frame_outer_y or 'Not measured'} | |",
+        f"| Frame outer Z | {sel.frame_outer_z or 'Not measured'} | |",
+        f"| Frame inner X | {sel.frame_inner_x or 'Not measured'} | |",
+        f"| Frame inner Y | {sel.frame_inner_y or 'Not measured'} | |",
+        f"| Frame inner Z | {sel.frame_inner_z or 'Not measured'} | |",
+        f"| Rail travel X | {sel.frame_rail_x or 'Not measured'} | |",
+        f"| Rail travel Y | {sel.frame_rail_y or 'Not measured'} | |",
+        f"| Gantry X cut | {sel.frame_gantry_x or 'Not measured'} | |",
+        f"| Gantry Y cut | {sel.frame_gantry_y or 'Not measured'} | |",
+        f"| Toolhead width | {sel.frame_gantry_x or 'Not measured'} | |",
+        f"| Toolhead depth | {sel.frame_gantry_y or 'Not measured'} | |",
+        f"| Extrusion width | {sel.frame_extrusion_width or 'Not measured'} | |",
+        f"| Frame margin | {sel.frame_margin or 'Not measured'} | |",
+        "",
+        "## Fit assessment",
+        "",
+        "Enter measured values above to verify the YUDX toolchanger will fit.",
+        "All dimensions in mm.",
+        "",
+        "## Fit checks",
+        "",
+        "1. Frame inner X must be >= bed X + margins (typically 60 mm each side).",
+        "2. Frame inner Y must be >= bed Y + margins (typically 60 mm each side).",
+        "3. Frame inner Z must be >= bed Z + gantry height + clearance.",
+        "4. Rail travel X must be >= bed X.",
+        "5. Rail travel Y must be >= bed Y.",
+        "6. Toolhead width must fit within frame inner X with margin.",
+        "",
+        "## Notes",
+        "",
+        "- Measure all dimensions before ordering extrusion.",
+        "- Account for extrusion end caps and corner brackets.",
+        "- Leave clearance for cable management.",
+        "- Verify dock alignment with heaters.",
+        "",
+    ]
     return "\n".join(out).rstrip() + "\n"
