@@ -26,7 +26,17 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - **YUDX mode is default**: machine-only `printer.cfg`, no `[extruder]`,
   `[heater_fan hotend_fan]`, `[fan]`, `[neopixel]` sections — those come from
   the user's toolchanger config generator
-- **`--carriage none|tool-lite`**: direct wiring vs Fly Tool-Lite CAN
+- **Carriage**: direct wiring (`none`) or Fly Tool-Lite CAN (`tool-lite`) with
+  optional USB-to-CAN adapter selection
+- **All advanced options from `data/flags.json`**: mainboard variant/firmware,
+  Z motor count, bed thermistor, bed power (DC/AC), PSU voltage, mains supply,
+  enclosure/chamber temp, XY motor mount, pulley teeth, filament diameter,
+  probe pin/control pin/offsets, X/Y DIAG pins for sensorless homing, Z
+  endstop position, bed soak, and more
+- **Probe types**: inductive, Klicky, TAP, BLTouch/CR Touch, Beacon,
+  Cartographer, none, TMC sensorless — each with correct Klipper section
+- **Driver sections**: TMC2209 UART and TMC2240 SPI bus with diag_pin for
+  sensorless homing, per-motor run_current and sense_resistor
 - **`docs/` folder**: browser-based guided form (`docs/index.html` + `docs/app.js`)
   — users can build a `printer.cfg` entirely in the browser at
   `https://cnctrix.github.io/yudx-klipper-config-gen/docs/index.html`; works on
@@ -41,9 +51,12 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   `[extruder]` section, `[include toolchanger/*.cfg]` comment, YUDX-specific
   user input instructions
 - Web form tested: `docs/app.js` loads in browser, all config sections generate
-  correctly (mcu, printer, steppers x/y/z0-z3, heater_bed, probe, controller
-  fan, idle_timeout, quad_gantry_level, safe_z_home, G32, PARK), no undefined
-  variables; download produces valid `printer.cfg`
+  correctly for every printer/board/probe/homing combination, no undefined
+  variables; download produces valid `printer.cfg` and `essential_macros.cfg`
+- Tested configurations: CoreXY + Monolith, all 4 boards, all firmware options,
+  inductive/Klicky/TAP/BLTouch/Beacon/Cartographer/none/sensorless probes,
+  endstop + sensorless XY homing, tool-lite + direct carriage, TMC2209 UART
+  and TMC2240 SPI drivers
 - Nothing has run on a physical printer; this is a config generator only
 
 ## Exact next step

@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YUDX Klipper Config Gen</title>
 <style>
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; }
 h1 { color: #2c3e50; }
-h2 { color: #34495e; margin-top: 30px; }
-.card { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 20px 0; }
+h2 { color: #34495e; margin-top: 30px; border-bottom: 2px solid #34495e; padding-bottom: 5px; }
+.card { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 20px 0; background: #fafafa; }
 .form-group { margin: 15px 0; }
 label { display: block; margin-bottom: 5px; font-weight: 600; color: #34495e; }
-select, input[type="number"], input[type="text"] {
+select, input[type="number"], input[type="text"], input[type="checkbox"] {
   width: 100%;
   padding: 10px;
   border: 1px solid #ccc;
@@ -19,6 +19,7 @@ select, input[type="number"], input[type="text"] {
   font-size: 14px;
   box-sizing: border-box;
 }
+input[type="checkbox"] { width: auto; }
 button {
   background: #2c3e50;
   color: white;
@@ -45,65 +46,247 @@ pre { background: #f4f4f4; padding: 15px; border-radius: 4px; overflow-x: auto; 
   display: inline-block;
 }
 .download-btn:hover { background: #219a52; }
+.download-btn:disabled { background: #95a5a6; cursor: not-allowed; }
 .hidden { display: none; }
 .note { font-size: 13px; color: #666; margin-top: 6px; }
+.step-nav { margin-bottom: 20px; }
+.step-nav button.step-btn {
+  background: #ecf0f1;
+  color: #34495e;
+  padding: 8px 16px;
+  margin-right: 8px;
+  font-size: 14px;
+}
+.step-nav button.step-btn.active { background: #34495e; color: white; }
+.advanced { border-top: 1px solid #ccc; padding-top: 15px; margin-top: 15px; }
+.advanced summary { color: #2c3e50; cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
 <h1>YUDX Klipper Config Gen</h1>
-<p>Generate a machine <code>printer.cfg</code> for YUDX toolchanger builds — CoreXY or Monolith kinematics.</p>
+<p>Generate a machine <code>printer.cfg</code> for YUDX toolchanger builds — CoreXY or Monolith kinematics. Works offline in the browser on desktop and mobile.</p>
 
-<div class="card">
-<h2>Step 1: Printer &amp; Board</h2>
+<form id="configForm">
+
+<div class="card form-step">
+<h2>Step 1: Printer &amp; Bed</h2>
 <div class="form-group">
 <label for="printer">Printer:</label>
-<select id="printer">
-<option value="yudx_corexy">YUDX CoreXY</option>
-<option value="yudx_monolith">YUDX Monolith</option>
-</select>
-<div class="note">Kinematics and Z-motor count are set by the printer model.</div>
+<select id="printer" required></select>
+</div>
+<div class="form-group">
+<label for="revision">Revision:</label>
+<select id="revision" required></select>
 </div>
 <div class="form-group">
 <label for="bed">Bed Size:</label>
-<select id="bed">
-<option value="250">250 mm</option>
-<option value="300" selected>300 mm</option>
-<option value="350">350 mm</option>
+<select id="bed" required></select>
+</div>
+</div>
+
+<div class="card form-step hidden">
+<h2>Step 2: Board &amp; Firmware</h2>
+<div class="form-group">
+<label for="board">Mainboard:</label>
+<select id="board" required></select>
+</div>
+<div class="form-group">
+<label for="variant">Board Variant:</label>
+<select id="variant"></select>
+<div class="note">Blank uses the default variant.</div>
+</div>
+<div class="form-group">
+<label for="firmware">Firmware Option:</label>
+<select id="firmware"></select>
+<div class="note">Blank uses the variant default.</div>
+</div>
+</div>
+
+<div class="card form-step hidden">
+<h2>Step 3: Carriage &amp; CAN</h2>
+<div class="form-group">
+<label for="carriage">Carriage:</label>
+<select id="carriage" required>
+<option value="none">Direct wiring (nothing on carriage)</option>
+<option value="tool-lite">Fly Tool-Lite CAN</option>
+</select>
+</div>
+<div class="form-group hidden" id="connectionGroup">
+<label for="connection">Toolhead Connection:</label>
+<select id="connection">
+<option value="auto">Auto</option>
+<option value="can">CAN</option>
+<option value="usb">USB</option>
+</select>
+</div>
+<div class="form-group hidden" id="canAdapterGroup">
+<label for="can_adapter">USB-to-CAN Adapter:</label>
+<select id="can_adapter"></select>
+<div class="note">Required when the mainboard has no native CAN bus (Tool-Lite only).</div>
+</div>
+</div>
+
+<div class="card form-step hidden">
+<h2>Step 4: Motors &amp; Power</h2>
+<div class="form-group">
+<label for="z_motors">Z Motor Count:</label>
+<select id="z_motors" required></select>
+</div>
+<div class="advanced">
+<details><summary>Advanced motor &amp; power settings</summary>
+<div class="form-group">
+<label for="x_motor">X Motion Motor:</label>
+<select id="x_motor"></select>
+</div>
+<div class="form-group">
+<label for="y_motor">Y Motion Motor:</label>
+<select id="y_motor"></select>
+</div>
+<div class="form-group">
+<label for="z_motor">Z Motion Motor:</label>
+<select id="z_motor"></select>
+</div>
+<div class="form-group">
+<label for="x_rated_current">X Rated Current (A):</label>
+<input type="number" id="x_rated_current" step="0.1" min="0.1" max="10">
+</div>
+<div class="form-group">
+<label for="y_rated_current">Y Rated Current (A):</label>
+<input type="number" id="y_rated_current" step="0.1" min="0.1" max="10">
+</div>
+<div class="form-group">
+<label for="z_rated_current">Z Rated Current (A):</label>
+<input type="number" id="z_rated_current" step="0.1" min="0.1" max="10">
+</div>
+<div class="form-group">
+<label for="bed_power">Bed Heater Supply:</label>
+<select id="bed_power">
+<option value="dc">DC (24V through the board)</option>
+<option value="ac">AC (mains through an SSR)</option>
 </select>
 </div>
 <div class="form-group">
-<label for="board">Mainboard:</label>
-<select id="board">
-<option value="octopus_v1_1">BigTreeTech Octopus V1.1</option>
-<option value="octopus_pro_v1_0">BigTreeTech Octopus Pro V1.0</option>
-<option value="spider_v2_2">Fysetc Spider v2.2</option>
-<option value="manta_m8p_v1_1">BigTreeTech Manta M8P V1.1</option>
+<label for="psu_voltage">Motor Supply Voltage:</label>
+<select id="psu_voltage">
+<option value="24">24V</option>
+<option value="48">48V</option>
 </select>
 </div>
-<div class="form-group"><label for="firmware">Firmware:</label><select id="firmware"><option value="f446_12mhz">STM32F446, 32KiB bootloader, 12MHz</option><option value="f446_8mhz">STM32F446, 32KiB bootloader, 8MHz</option></select></div>
+<div class="form-group">
+<label for="mains">Mains Supply:</label>
+<select id="mains"></select>
+</div>
+<label style="display:flex;align-items:center;"><input type="checkbox" id="enclosed"> Enclosed printer</label>
+<div class="form-group">
+<label for="chamber_temp">Peak Chamber Temperature (°C):</label>
+<input type="number" id="chamber_temp" step="1" min="-20" max="100">
+</div>
+<label style="display:flex;align-items:center;"><input type="checkbox" id="xy_motor_mount"> X/Y Motors Inside Chamber</label>
+<div class="form-group">
+<label for="bed_thermistor">Bed Thermistor:</label>
+<select id="bed_thermistor"></select>
+</div>
+<div class="form-group">
+<label for="xy_pulley">XY Pulley Teeth:</label>
+<select id="xy_pulley">
+<option value="">Default</option>
+<option value="16">16</option>
+<option value="20">20</option>
+</select>
+</div>
+<div class="form-group">
+<label for="filament">Filament Diameter (mm):</label>
+<select id="filament">
+<option value="1.75">1.75</option>
+<option value="2.85">2.85</option>
+</select>
+</div>
+</details>
+</div>
+</div>
+
+<div class="card form-step hidden">
+<h2>Step 5: Probe &amp; Homing</h2>
+<div class="form-group">
+<label for="probe">Z Probe:</label>
+<select id="probe" required></select>
+</div>
+<div class="form-group hidden" id="probePinGroup">
+<label for="probe_pin">Probe Sensor Pin:</label>
+<input type="text" id="probe_pin" placeholder="e.g. PA0">
+<div class="note">Override the probe sensor pin.</div>
+</div>
+<div class="form-group hidden" id="probeControlPinGroup">
+<label for="probe_control_pin">BLTouch Control Pin:</label>
+<input type="text" id="probe_control_pin" placeholder="e.g. PC7">
+<div class="note">Required for BLTouch / CR Touch.</div>
+</div>
+<div class="form-group">
+<label for="probe_x_offset">Probe X Offset (mm):</label>
+<input type="number" id="probe_x_offset" step="0.1" value="0">
+</div>
+<div class="form-group">
+<label for="probe_y_offset">Probe Y Offset (mm):</label>
+<input type="number" id="probe_y_offset" step="0.1" value="25.0">
+</div>
+<div class="form-group">
+<label for="xy_homing">X/Y Homing:</label>
+<select id="xy_homing" required>
+<option value="endstop">Physical endstops</option>
+<option value="sensorless">TMC StallGuard sensorless</option>
+</select>
+</div>
+<div class="form-group">
+<label for="z_homing">Z Homing:</label>
+<select id="z_homing" required>
+<option value="probe">Probe</option>
+<option value="endstop">Physical endstop</option>
+</select>
+</div>
+<div class="advanced">
+<details><summary>Advanced homing settings</summary>
+<div class="form-group">
+<label for="xy_diag_x">X DIAG Pin (sensorless):</label>
+<input type="text" id="xy_diag_x" placeholder="REPLACE_WITH_X_DIAG_PIN">
+</div>
+<div class="form-group">
+<label for="xy_diag_y">Y DIAG Pin (sensorless):</label>
+<input type="text" id="xy_diag_y" placeholder="REPLACE_WITH_Y_DIAG_PIN">
+</div>
+<div class="form-group">
+<label for="z_endstop_x">Z Endstop X Position (mm):</label>
+<input type="number" id="z_endstop_x" step="0.1">
+<div class="note">Measured X of the physical Z endstop.</div>
+</div>
+<div class="form-group">
+<label for="z_endstop_y">Z Endstop Y Position (mm):</label>
+<input type="number" id="z_endstop_y" step="0.1">
+<div class="note">Measured Y of the physical Z endstop.</div>
+</div>
+<div class="form-group">
+<label for="bed_soak">Bed Heat Soak (seconds):</label>
+<input type="number" id="bed_soak" step="1" value="120">
+<div class="note">0 disables bed soak in PRINT_START.</div>
+</div>
+</details>
+</div>
 </div>
 
 <div class="card">
-<h2>Step 2: Carriage</h2>
-<div class="form-group"><label for="carriage">Carriage:</label><select id="carriage"><option value="none">Direct wiring (nothing on carriage)</option><option value="tool-lite">Fly Tool-Lite CAN</option></select><div class="note">Toolchanger extruder, hotend fan, part fans and LEDs are added by <code>configure.py --from-config</code>, not by this generator.</div></div>
+<div class="form-group" style="margin-bottom: 20px;"><button type="button" id="generateBtn">Generate Bundle</button></div>
+<button type="button" id="restartBtn" style="background:#7f8c8d; margin-left:10px;">Restart</button>
 </div>
 
-<div class="card">
-<h2>Step 3: Probe &amp; Homing</h2>
-<div class="form-group"><label for="probe">Z Probe:</label><select id="probe"><option value="inductive">Inductive / proximity switch</option><option value="bltouch">BLTouch / CR Touch</option><option value="tap">TAP nozzle-contact</option><option value="beacon">Beacon eddy-current</option><option value="cartographer">Cartographer eddy-current</option><option value="none">No probe</option></select></div>
-<div class="form-group"><label for="xyHoming">X/Y Homing:</label><select id="xyHoming"><option value="endstop">Physical endstops</option><option value="sensorless">TMC StallGuard sensorless</option></select></div>
-<div class="form-group"><label for="zHoming">Z Homing:</label><select id="zHoming"><option value="probe">Probe</option><option value="endstop">Physical endstop</option></select></div>
-</div>
-
-<div class="card">
-<div class="form-group" style="margin-bottom: 20px;"><button type="button" id="generateBtn">Generate Config</button></div>
-</div>
+</form>
 
 <div id="result" class="result">
 <h2>Generated Config</h2>
 <pre id="configContent"></pre>
-<button type="button" class="download-btn" id="downloadBtn">Download printer.cfg</button>
-<div class="note">Review every section before powering the printer. Replace all REPLACE_WITH_* placeholders.</div>
+<div style="margin-top: 15px;">
+<button type="button" class="download-btn" id="downloadBtn" disabled>Download printer.cfg</button>
+<button type="button" class="download-btn" id="downloadMacrosBtn" disabled>Download essential_macros.cfg</button>
+</div>
+<div class="note">Review every section before powering the printer. Replace all REPLACE_WITH_* placeholders with your actual values.</div>
 </div>
 
 <script src="app.js"></script>
