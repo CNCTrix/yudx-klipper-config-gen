@@ -24,7 +24,14 @@ from yudxcfg.model import Catalog, ConfigError
 # Bump only when the manifest layout changes in a way that can break a reader.
 MANIFEST_SCHEMA_VERSION = 1
 
-from yudxcfg.render import render_macros_cfg, render_printer_cfg
+from yudxcfg.render import (
+    render_firmware_md,
+    render_macros_cfg,
+    render_printer_cfg,
+    render_verify_md,
+    render_wiring_md,
+    render_frame_fit_md,
+)
 from yudxcfg.validate import validate_config
 
 
@@ -112,6 +119,14 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
         macros_path.write_text(macros, encoding="utf-8")
     elif macros_path.exists():
         macros_path.unlink()
+    firmware_path = out_dir / "FIRMWARE.md"
+    firmware_path.write_text(render_firmware_md(selection, generated_on), encoding="utf-8")
+    verify_path = out_dir / "VERIFY.md"
+    verify_path.write_text(render_verify_md(selection, generated_on), encoding="utf-8")
+    wiring_path = out_dir / "WIRING_AND_BOM.md"
+    wiring_path.write_text(render_wiring_md(selection, generated_on), encoding="utf-8")
+    frame_fit_path = out_dir / "FRAME_FIT.md"
+    frame_fit_path.write_text(render_frame_fit_md(selection, generated_on), encoding="utf-8")
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "generator_version": __version__,

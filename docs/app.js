@@ -14,8 +14,8 @@ async function init() {
     await pyodide.loadPackage('micropip');
     await pyodide.runPythonAsync(`
 import sys
-sys.path.insert(0, '/docs/yudxcfg')
-sys.path.insert(0, '/docs/data')
+sys.path.insert(0, './yudxcfg')
+sys.path.insert(0, './data')
 `);
     pyodideReady = true;
 
@@ -28,7 +28,7 @@ sys.path.insert(0, '/docs/data')
         const content = await response.text();
         await pyodide.runPythonAsync(`
 import json
-with open('/docs/data/${file}', 'w') as f:
+with open('./data/${file}', 'w') as f:
     f.write(${JSON.stringify(content)})
 `);
     }
@@ -39,7 +39,7 @@ with open('/docs/data/${file}', 'w') as f:
         const response = await fetch(`yudxcfg/${file}`);
         const content = await response.text();
         await pyodide.runPythonAsync(`
-with open('/docs/yudxcfg/${file}', 'w') as f:
+with open('./yudxcfg/${file}', 'w') as f:
     f.write(${JSON.stringify(content)})
 `);
     }

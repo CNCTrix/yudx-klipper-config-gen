@@ -2,7 +2,13 @@
 
 Generate a machine `printer.cfg` for YUDX toolchanger builds — CoreXY or Monolith kinematics. This is a **standalone** config generator: it produces a machine-only config bundle that you then feed into `yudx-klipper`'s `configure.py --from-config` to add the toolchanger files (`tool_0.cfg`…`tool_7.cfg`, `00_config.cfg`, etc.).
 
-## Quick start
+## Run it now
+
+Run the generator directly in your browser — no installation required:
+
+- **[Open the setup generator](docs/index.html)** — step-by-step web form that runs entirely in your browser via Pyodide. Works on iPhone, Android, Windows, Mac, and Linux. Just fill in your hardware choices and download the generated bundle.
+
+## Quick start (command line)
 
 ```bash
 # Clone the repo
@@ -62,10 +68,6 @@ git clone https://github.com/CNCTrix/yudx-klipper-config-gen.git
 cd yudx-klipper-config-gen
 python generate.py --list
 ```
-
-## Web GUI (browser-based)
-
-A browser-based GUI is available at **[docs/index.html](docs/index.html)** — run it locally or via GitHub Pages. It runs the same generator via Pyodide, so nothing is installed on your machine.
 
 ## Combining with your toolchanger config
 
