@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Single source of truth for every generator input: the CLI flag, the guided web form field, and the GitHub Actions workflow input. Add a flag here and regenerate all three consumers; never edit them by hand. ``id`` names the flag on the command line; ``dest`` names the ``Catalog.resolve`` parameter it feeds.\n\nYUDX is the default mode: every generated config is a machine-only printer.cfg for yudx-klipper's configure.py --from-config. The extruder, hotend fan, part fans, and LEDs come from yudx-klipper's toolchanger/, not from this generator.",
+  "description": "Single source of truth for every generator input: the CLI flag, the guided web form field, and the GitHub Actions workflow input. Add a flag here and regenerate all three consumers; never edit them by hand. ``id`` names the flag on the command line; ``dest`` names the ``Catalog.resolve`` parameter it feeds.\n\nMachine-only mode is the default: every generated config is a machine-only printer.cfg. The extruder, hotend fan, part fans, and LEDs come from your toolchanger's config generator, not from this generator.",
   "flags": [
     {
       "id": "printer",
@@ -10,7 +10,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": true,
-      "help": "YUDX printer family: yudx_corexy (flying gantry, CoreXY) or yudx_monolith (single belt, Monolith)."
+      "help": "Printer family: yudx_corexy (flying gantry, CoreXY) or yudx_monolith (single belt, Monolith)."
     },
     {
       "id": "revision",
@@ -268,7 +268,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": false,
-      "help": "Z motor count: 4 for YUDX (four Z motors on the flying gantry or Monolith)."
+      "help": "Z motor count: 4 (four Z motors on the flying gantry or Monolith)."
     },
     {
       "id": "x-motor",

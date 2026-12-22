@@ -1,8 +1,7 @@
-"""Render a selected YUDX configuration into Klipper config files and notes.
+"""Render a selected machine configuration into Klipper config files and notes.
 
-YUDX mode is the default: the generated printer.cfg is machine-only. The
-extruder, hotend fan, part fans, and LEDs come from yudx-klipper's
-toolchanger/ via configure.py --from-config, not from this generator.
+The generated printer.cfg is machine-only. The extruder, hotend fan, part fans,
+and LEDs come from your toolchanger's config generator, not from this generator.
 """
 
 from __future__ import annotations
@@ -166,7 +165,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         )
     if sel.printer["leveling"] == "z_tilt":
         warnings.append(
-            "YUDX Monolith Z rotation_distance defaults to 40 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
+            "Monolith Z rotation_distance defaults to 40 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
         )
     if sel.board["id"] == "octopus_pro_v1_0":
         warnings.append(
@@ -174,9 +173,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         )
     if sel.carriage == "tool-lite":
         warnings.append(
-            "YUDX with Tool-Lite carriage: run yudx-klipper's "
-            "configure.py --toolhead-board tool-lite --toolhead <UUID> in "
-            "Step 6 to add the CAN toolhead MCU."
+            "Tool-Lite carriage: your toolchanger's config generator adds the "
+            "[mcu toolhead] section with the CAN UUID."
         )
     warnings.extend(sel.build_warnings or [])
     warnings.extend(sel.compat_warnings or [])
@@ -219,7 +217,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         "# ===========================================================================",
         "# DRAFT CONFIGURATION - REVIEW EVERY SECTION BEFORE POWERING THE PRINTER",
         "# ===========================================================================",
-        f"# Generated: {generated_on} by yudx-klipper-config-gen",
+        f"# Generated: {generated_on} by config gen",
         f"# Machine: {sel.name}",
         f"# Bed: {sel.bed}mm | Build area: {sel.build_x} x {sel.build_y} x {sel.build_z} mm",
         f"# Leveling: {sel.printer['leveling']} | Z motors: {sel.z_motors}",
@@ -229,16 +227,15 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         f"# Pin data confidence: {sel.board['confidence']}",
         "# Sources: " + ", ".join(sel.board["sources"]),
         "#",
-        "# YUDX machine config: extruder, hotend fan, part fans, and LEDs come",
-        "# from yudx-klipper's toolchanger/ via configure.py --from-config.",
+        "# Machine config: extruder, hotend fan, part fans, and LEDs come",
+        "# from your toolchanger's config generator, not from this generator.",
         "# Do not add them here.",
         "#",
         "# REQUIRED USER INPUT:",
         "#   1. [mcu] serial -> actual /dev/serial/by-id/... entry",
     ]
-    out.append(f"#   2. Run yudx-klipper's inspect_config.py on this printer.cfg")
-    out.append("#      then convert_config.py and configure.py --from-config to build")
-    out.append("#      the toolchanger/ folder (extruder, hotend fan, part fans, LEDs).")
+    out.append(f"#   2. Run your toolchanger's config generator on this printer.cfg")
+    out.append("#      to build the toolchanger files (extruder, hotend fan, part fans, LEDs).")
     out.append("#   3. Copy toolchanger/ next to printer.cfg on the Klipper host.")
     out.append("#   4. Thermistor types, safe Z home XY, probe offset, PID and rotation distances")
     for warning in warnings:
@@ -263,7 +260,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         "",
     ])
 
-    # Stepper sections: X, Y, Z motors (no extruder in YUDX mode)
+    # Stepper sections: X, Y, Z motors (no extruder in machine-only mode)
     for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
         out.append(
             _stepper_section(
@@ -369,7 +366,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         out.extend(["[fan]", f"pin: {fan_pin}", "kick_start_time: 0.5", ""])
     hotend_fan_pin = pins.get("hotend_fan_pin")
     if hotend_fan_pin and sel.carriages != "tool-lite":
-        # Hotend fan on Tool-Lite is on the Tool-Lite MCU, configured by yudx-klipper
+        # Hotend fan on Tool-Lite is on the Tool-Lite MCU, configured by your toolchanger's config generator
         out.append(
             f"# Hotend fan: size not specified; check the design's shroud"
         )
@@ -545,7 +542,7 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
     park_x, park_y = geometry["park"]
     out = [
         "# ===== Essential start macros and calibration starters - review and tune =====",
-        f"# Generated: {generated_on} by yudx-klipper-config-gen",
+        f"# Generated: {generated_on} by config gen",
         f"# Machine: {sel.name}",
         "# printer.cfg includes this file; copy it next to printer.cfg and keep both.",
         "",

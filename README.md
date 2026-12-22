@@ -1,20 +1,20 @@
 # YUDX Klipper Config Gen
 
-Generate a complete machine `printer.cfg` for YUDX toolchanger builds — CoreXY or
-Monolith kinematics, with YUDX mode as the default. The output is consumed by
-[yudx-klipper](https://github.com/CNCTrix/yudx-klipper)'s
-`inspect_config.py` → `convert_config.py` → `configure.py --from-config` flow to
-add the `toolchanger/` files (8 hotends, docks, latch, macros).
+Generate a complete machine `printer.cfg` for Klipper toolchanger builds — CoreXY or
+Monolith kinematics. The output is a machine-only config: the toolchanger files
+(`tool_0.cfg`…`tool_7.cfg`, `00_config.cfg`, etc.) are added separately by your
+toolchanger's config generator (`configure.py --from-config` or equivalent).
 
-This is a sister repository to [CNCTrix/yudx-klipper](https://github.com/CNCTrix/yudx-klipper).
-It generates the machine config; yudx-klipper adds the toolchanger on top.
+This is a standalone config generator. It produces a machine `printer.cfg` that you
+then combine with your toolchanger configuration. It is not tied to any specific
+toolchanger repo.
 
 ## What it does
 
 `yudx-klipper-config-gen` is a config generator: pick your hardware (mainboard,
-bed size, probe, homing, etc.) and it renders a complete, valid Klipper
-`printer.cfg` for your YUDX machine — no extruder, hotend fan, part fans, or LEDs
-(those come from yudx-klipper's toolchanger via `configure.py --from-config`).
+bed size, probe, homing, kinematics, etc.) and it renders a complete, valid Klipper
+`printer.cfg` for your machine — no extruder, hotend fan, part fans, or LEDs
+(those come from your toolchanger's config generator).
 
 Every generated bundle contains:
 
@@ -25,12 +25,11 @@ Every generated bundle contains:
 | `manifest.json` | Every selection, assumptions, validation results, sources |
 
 Copy `printer.cfg` (and `essential_macros.cfg`) into your Klipper config directory,
-then follow [yudx-klipper](https://github.com/CNCTrix/yudx-klipper) Step 4 Path 2
-to add the toolchanger files.
+then run your toolchanger's config generator to add the toolchanger files.
 
 ## Kinematics
 
-YUDX supports two kinematics:
+Two kinematics are supported:
 
 | Kinematics | Description |
 |------------|-------------|
@@ -39,14 +38,15 @@ YUDX supports two kinematics:
 
 ## Carriage
 
-YUDX supports two carriage options:
+Two carriage options:
 
 | Carriage | Description |
 |----------|-------------|
 | **Direct wiring** (default) | Extruder, hotend fan, part fan, Z probe wired to the printer mainboard |
 | **Fly Tool-Lite CAN** | Tool-Lite CAN board on the carriage; extruder, fans, probe on the Tool-Lite MCU |
 
-With Tool-Lite, run `yudx-klipper`'s `configure.py --toolhead-board tool-lite --toolhead <UUID>` in Step 6.
+With Tool-Lite, your toolchanger config generator adds the `[mcu toolhead]` section
+with the CAN UUID.
 
 ## Usage
 
@@ -54,11 +54,11 @@ With Tool-Lite, run `yudx-klipper`'s `configure.py --toolhead-board tool-lite --
 # See all options
 python generate.py --list
 
-# Basic YUDX CoreXY bundle
-python generate.py --kinematics corexy --bed 300 --board octopus_v1_1 --out out/my-yudx
+# Basic CoreXY bundle
+python generate.py --kinematics corexy --bed 300 --board octopus_v1_1 --out out/my-machine
 
-# YUDX Monolith with Tool-Lite CAN carriage
-python generate.py --kinematics monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-yudx-tl
+# Monolith with Tool-Lite CAN carriage
+python generate.py --kinematics monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-machine-tl
 
 # Custom bed size
 python generate.py --kinematics corexy --bed custom --build-x 350 --build-y 350 --build-z 300 --board manta_m8p_v1_1 --out out/custom
@@ -69,7 +69,7 @@ python generate.py --matrix --out out/matrix
 
 ## Installation
 
-Requires Python 3.10+. No third-party packages.
+Requires Python 3.10+. No third-party packages. Works on Windows, macOS, and Linux.
 
 ```bash
 git clone https://github.com/CNCTrix/yudx-klipper-config-gen.git
@@ -77,16 +77,16 @@ cd yudx-klipper-config-gen
 python generate.py --list
 ```
 
-## Relationship to yudx-klipper
+## Combining with your toolchanger config
 
-This repo generates the **machine** config. [yudx-klipper](https://github.com/CNCTrix/yudx-klipper)
-adds the **toolchanger** on top:
+This repo generates the **machine** config. Your toolchanger's config generator
+adds the toolchanger files on top:
 
 1. Generate machine `printer.cfg` here
 2. Copy it to `~/printer_data/config/` on your Klipper host
-3. Follow [yudx-klipper Step 4 Path 2](https://github.com/CNCTrix/yudx-klipper/blob/main/docs/getting-started-step-04.md#have-a-printer-already)
-   to inspect, convert, and build the toolchanger files
-4. Install both together for a complete YUDX config
+3. Run your toolchanger's config generator (e.g. `configure.py --from-config`)
+   to add `tool_0.cfg`…`tool_7.cfg`, `00_config.cfg`, etc.
+4. Install both together for a complete config
 
 ## Mechanical build
 

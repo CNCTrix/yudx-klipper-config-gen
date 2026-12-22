@@ -137,7 +137,7 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
             and sel.carriage != "tool-lite"
         ):
             # With a Tool-Lite carriage, the probe lives on the Tool-Lite MCU;
-            # yudx-klipper's configure.py adds it in Step 6.
+            # your toolchanger's config generator adds it.
             missing.add(selection.probe["section"])
         if selection.z_homing == "probe" and "safe_z_home" not in sections:
             missing.add("safe_z_home")

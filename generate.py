@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate Klipper configuration bundles for YUDX toolchanger builds.
+"""Generate Klipper configuration bundles for machine builds.
 
 Examples:
     python generate.py --list
-    python generate.py --kinematics corexy --bed 300 --board octopus_v1_1 --out out/my-yudx
-    python generate.py --kinematics monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-yudx-tl
+    python generate.py --printer yudx_corexy --bed 300 --board octopus_v1_1 --out out/my-machine
+    python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 --carriage tool-lite --out out/my-machine-tl
     python generate.py --matrix --out out/matrix
 """
 
@@ -39,7 +39,7 @@ class CorexyArgumentParser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     parser = CorexyArgumentParser(
-        description="Generate YUDX Klipper printer.cfg bundles from verified board and geometry data.",
+        description="Generate Klipper machine config bundles from verified board and geometry data.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -88,7 +88,6 @@ def _manifest_assumptions(selection) -> dict:
 
 
 ROOT = Path(__file__).resolve().parent
-KLIPPER_PINNED = "e6c3e65fd583f2759f60dbec20a559e45d08fbd3"
 
 
 def data_digest() -> str:
@@ -116,7 +115,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "generator_version": __version__,
-        "provenance": {"klipper": KLIPPER_PINNED, "data_sha256": data_digest()},
+        "provenance": {"data_sha256": data_digest()},
         "generated_on": generated_on,
         "selection": {
             "printer": selection.printer["id"],
@@ -256,7 +255,7 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
     )
 
 
-DIAG_PLACEHOLDERS = {"REPLACE_WITH_X_DIAG_PIN", "REPLACE_WITH_Y_DIAG_PIN"}
+DIAG_PLACEHOLDS = {"REPLACE_WITH_X_DIAG_PIN", "REPLACE_WITH_Y_DIAG_PIN"}
 
 
 def _manifest_override(value, default):
@@ -363,8 +362,8 @@ def selection_from_manifest(
         _manifest_override(offsets.get("y"), probe.get("y_offset")),
         homing.get("xy") or "endstop",
         homing.get("z") or "probe",
-        None if diag.get("x") in (None, "") or diag.get("x") in DIAG_PLACEHOLDERS else diag["x"],
-        None if diag.get("y") in (None, "") or diag.get("y") in DIAG_PLACEHOLDERS else diag["y"],
+        None if diag.get("x") in (None, "") or diag.get("x") in DIAG_PLACEHOLDS else diag["x"],
+        None if diag.get("y") in (None, "") or diag.get("y") in DIAG_PLACEHOLDS else diag["y"],
         switch.get("x") or None,
         switch.get("y") or None,
         selection.get("bed_soak"),

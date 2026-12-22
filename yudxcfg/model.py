@@ -1,8 +1,8 @@
-"""Load and resolve YUDX hardware data into a concrete configuration selection.
+"""Load and resolve machine hardware data into a concrete configuration selection.
 
-YUDX is the default mode: every Selection is a machine-only config for
-yudx-klipper's configure.py --from-config. The extruder, hotend fan, part fans,
-and LEDs come from yudx-klipper's toolchanger/, not from this generator.
+Machine-only mode is the default: every Selection generates a machine config with
+no extruder, hotend fan, part fans, or LEDs. Those come from your toolchanger's
+config generator, not from this generator.
 """
 
 from __future__ import annotations
@@ -240,11 +240,10 @@ def _gear_ratio(value: Any) -> str:
 
 @dataclass(frozen=True)
 class Selection:
-    """A resolved YUDX hardware selection.
+    """A resolved machine hardware selection.
 
-    YUDX mode is the default: extruder, hotend fan, part fans, and LEDs are
-    suppressed. They come from yudx-klipper's toolchanger/ via
-    configure.py --from-config.
+    Machine-only mode is the default: extruder, hotend fan, part fans, and LEDs are
+    suppressed. They come from your toolchanger's config generator, not from this generator.
     """
 
     printer: dict[str, Any]
@@ -322,7 +321,7 @@ class Selection:
 
     @property
     def kinematics(self) -> str:
-        """YUDX kinematics: corexy or monolith."""
+        """Kinematics: corexy or monolith."""
         return self.printer["kinematics"]
 
     @property
