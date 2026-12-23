@@ -150,7 +150,7 @@ class YudxModeTests(unittest.TestCase):
         self.assertIn("Carriage and CAN", wiring)
         self.assertNotIn("Hotend fan", wiring)
 
-        missing = self.select(carriage="tool-lite")
+        missing = self.select(carriage="tool-lite", board_id="spider")
         self.assertTrue(
             any("no native CAN bus" in warning for warning in missing.compat_warnings)
         )
@@ -256,6 +256,190 @@ class YudxModeTests(unittest.TestCase):
             plain = self.select()
             write_bundle(plain, out, "2026-01-01")
             self.assertFalse((out / "FRAME_FIT.md").exists())
+
+    def test_board_catalog_matches_reference_and_keeps_spider_v2_2(self):
+        reference = json.loads(
+            (Path(__file__).resolve().parent.parent / "data" / "boards.json").read_text(
+                encoding="utf-8"
+            )
+        )["boards"]
+        ids = {board["id"] for board in reference}
+        for expected in (
+            "octopus_v1_1", "octopus_pro_v1_0", "octopus_pro_v1_1",
+            "leviathan_v1_2", "manta_m8p_v1_0", "manta_m8p_v1_1",
+            "manta_m8p_v2_0", "kraken", "spider", "spider_king",
+            "octopus_max_ez", "monster8_v1_0", "mellow_super8_hv",
+            "mellow_flyboard_407zg", "mellow_super8", "mellow_super8_pro",
+            "spider_v3_0", "monster8_v2_0", "spider_v2_2",
+        ):
+            self.assertIn(expected, self.catalog.boards)
+        for board in reference:
+            self.assertTrue(board["variants"], board["id"])
+            self.assertTrue(board["firmware_options"], board["id"])
+
+    def test_printer_options_have_drives_z_motors_and_leveling(self):
+        corexy = self.catalog.printers["yudx_corexy"]
+        monolith = self.catalog.printers["yudx_monolith"]
+        self.assertEqual({d["id"] for d in corexy["xy_drives"]}, {"ab", "awd"})
+        self.assertEqual({d["id"] for d in monolith["xy_drives"]}, {"ab", "awd"})
+        self.assertEqual(corexy["z_motor_options"], [4])
+        self.assertEqual(monolith["z_motor_options"], [2, 3, 4])
+        self.assertEqual(corexy["leveling"], "quad_gantry_level")
+        self.assertEqual(monolith["leveling"], "z_tilt")
+
+    def test_awd_uses_generic_cartesian_with_four_xy_steppers(self):
+        sel = self.select(board_id="mellow_flyboard_407zg", xy_drive="awd")
+        cfg = render_printer_cfg(sel)
+        self.assertIn("kinematics: generic_cartesian", cfg)
+        for stepper in ("a0", "a1", "b0", "b1"):
+            self.assertIn(f"[stepper {stepper}]", cfg)
+            self.assertIn(f"[tmc2209 stepper {stepper}]", cfg)
+        self.assertIn("carriages: carriage_x-carriage_y", cfg)
+        self.assertIn("carriages: carriage_x+carriage_y", cfg)
+        self.assertNotIn("[stepper_x]", cfg)
+        for axis in ("x", "y", "z"):
+            self.assertIn(f"[carriage carriage_{axis}]", cfg)
+        self.assertIn("[quad_gantry_level]", cfg)
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+
+    def test_awd_on_eight_driver_board_reuses_e_sockets_and_warns(self):
+        sel = self.select(xy_drive="awd")
+        cfg = render_printer_cfg(sel)
+        self.assertIn("[stepper a1]", cfg)
+        self.assertIn("[stepper b1]", cfg)
+        self.assertNotIn("[extruder]", cfg)
+        self.assertTrue(any("E sockets" in w for w in sel.compat_warnings))
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+
+    def test_awd_rejects_missing_slots_and_sensorless_homing(self):
+        with self.assertRaises(ConfigError) as caught:
+            self.select(board_id="leviathan_v1_2", xy_drive="awd")
+        self.assertEqual(caught.exception.reason, "awd-slots")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(xy_drive="awd", xy_homing="sensorless")
+        self.assertEqual(caught.exception.reason, "awd-endstops")
+
+    def test_monolith_uses_z_tilt_and_two_three_or_four_z_motors(self):
+        for count in (2, 3, 4):
+            sel = self.select(printer_id="yudx_monolith", z_motors=count)
+            cfg = render_printer_cfg(sel)
+            macros = render_macros_cfg(sel)
+            self.assertIn("[z_tilt]", cfg)
+            self.assertNotIn("[quad_gantry_level]", cfg)
+            self.assertIn("Z_TILT_ADJUST", macros)
+            self.assertIn(f"[stepper_z{count - 1}]", cfg)
+            self.assertNotIn(f"[stepper_z{count}]", cfg)
+            report = validate_config(cfg + "\n" + macros, sel)
+            self.assertTrue(report.ok, (count, report.errors))
+            positions = sel.geometry["z_positions"]
+            points = sel.geometry["points"]
+            self.assertEqual(len(positions), count)
+            self.assertEqual(len(points), count)
+        two = self.select(printer_id="yudx_monolith", z_motors=2)
+        self.assertIn("-66,150", render_printer_cfg(two))
+        self.assertIn("366,150", render_printer_cfg(two))
+
+    def test_monolith_custom_bed_derives_z_tilt_geometry(self):
+        sel = self.select(printer_id="yudx_monolith", bed="320", z_motors=2)
+        cfg = render_printer_cfg(sel)
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+        self.assertIn("[z_tilt]", cfg)
+        self.assertEqual(len(sel.geometry["z_positions"]), 2)
+
+    def test_leveling_method_must_match_printer(self):
+        with self.assertRaises(ConfigError) as caught:
+            self.select(leveling="z_tilt")
+        self.assertEqual(caught.exception.reason, "leveling")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(printer_id="yudx_monolith", leveling="quad_gantry_level")
+        self.assertEqual(caught.exception.reason, "leveling")
+        mono = self.select(printer_id="yudx_monolith", leveling="z_tilt")
+        self.assertEqual(mono.leveling_method, "z_tilt")
+
+    def test_bed_mesh_toggle(self):
+        off = self.select(bed_mesh=False)
+        cfg = render_printer_cfg(off)
+        macros = render_macros_cfg(off)
+        self.assertNotIn("\n[bed_mesh]", macros)
+        self.assertNotIn("BED_MESH_CALIBRATE", macros)
+        self.assertIn("bed mesh is disabled", macros)
+        self.assertIn("# Bed mesh: off", cfg)
+        report = validate_config(cfg + "\n" + macros, off)
+        self.assertTrue(report.ok, report.errors)
+        on = self.select(bed_mesh=True)
+        self.assertIn("BED_MESH_CALIBRATE", render_macros_cfg(on))
+        self.assertIn("# Bed mesh: on", render_printer_cfg(on))
+
+    def test_variants_and_firmware_options_resolve(self):
+        spider = self.select(board_id="spider", variant_id="v2_2")
+        self.assertEqual(spider.variant["id"], "v2_2")
+        self.assertEqual(spider.firmware["id"], spider.variant["firmware"])
+        self.assertEqual(spider.pins["bed"]["sensor_pin"], "PB0")
+        v11 = self.select(board_id="spider", variant_id="v1_1", firmware_id="f446_12mhz")
+        self.assertEqual(v11.variant["id"], "v1_1")
+        self.assertEqual(v11.firmware["id"], "f446_12mhz")
+        pro = self.select(board_id="octopus_pro_v1_0", firmware_id="h723_25mhz")
+        self.assertEqual(pro.firmware["mcu"], "STM32H723")
+        old = self.select(board_id="spider_v2_2")
+        self.assertEqual(old.board["id"], "spider_v2_2")
+        self.assertEqual(old.pins["bed"]["sensor_pin"], "PB0")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(board_id="spider", firmware_id="not_a_firmware")
+        self.assertEqual(caught.exception.reason, "unknown-firmware")
+
+    def test_hv_48v_uses_board_hv_driver_data(self):
+        sel = self.select(
+            board_id="spider", variant_id="v2_2", psu_voltage="48"
+        )
+        cfg = render_printer_cfg(sel)
+        self.assertIn("[tmc5160 stepper_x]", cfg)
+        self.assertIn("sense_resistor: 0.075", cfg)
+        self.assertIn("[tmc2209 stepper_z]", cfg)
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+        with self.assertRaises(ConfigError) as caught:
+            self.select(board_id="spider", variant_id="v1_1", psu_voltage="48")
+        self.assertEqual(caught.exception.reason, "psu-voltage")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(board_id="octopus_v1_1", psu_voltage="48")
+        self.assertEqual(caught.exception.reason, "psu-voltage")
+
+    def test_geometry_and_motion_overrides_roundtrip(self):
+        sel = self.select(
+            gantry_corners="-50,-10;350,360",
+            level_points="50,25;50,275;250,275;250,25",
+            z_rotation_distance="4",
+            z_gear_ratio="80:16",
+            max_velocity="300",
+            max_accel="4000",
+            square_corner_velocity="8.0",
+            xy_drive="awd",
+            board_id="mellow_flyboard_407zg",
+            bed_mesh=True,
+        )
+        cfg = render_printer_cfg(sel)
+        self.assertIn("-50,-10", cfg)
+        self.assertIn("max_velocity: 300", cfg)
+        self.assertIn("rotation_distance: 4", cfg)
+        self.assertIn("gear_ratio: 80:16", cfg)
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = write_bundle(sel, Path(tmp), "2026-01-01")
+        self.assertEqual(manifest["selection"]["xy_drive"], "awd")
+        self.assertEqual(manifest["selection"]["leveling"], "quad_gantry_level")
+        self.assertTrue(manifest["selection"]["bed_mesh"])
+        restored = selection_from_manifest(self.catalog, manifest)
+        self.assertEqual(restored.xy_drive, "awd")
+        self.assertEqual(restored.leveling_method, "quad_gantry_level")
+        self.assertEqual(restored.defaults["max_velocity"], "300")
+        self.assertIn("-50,-10", render_printer_cfg(restored))
+        with self.assertRaises(ConfigError) as caught:
+            self.select(gantry_corners="bad")
+        self.assertEqual(caught.exception.reason, "geometry")
 
     def test_tool_lite_manifest_roundtrip(self):
         sel = self.select(
