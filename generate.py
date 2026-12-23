@@ -145,6 +145,9 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "bed_mm": selection.bed,
             "z_motors": selection.z_motors,
             "kinematics": selection.kinematics,
+            "xy_drive": selection.xy_drive,
+            "leveling": selection.leveling_method,
+            "bed_mesh": selection.bed_mesh,
             "build_area_mm": {
                 "x": selection.build_x,
                 "y": selection.build_y,
@@ -211,6 +214,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
                 "margin": selection.frame_margin,
             },
             "geometry": selection.geometry_overrides,
+            "defaults": selection.defaults_overrides,
         },
         "assumptions": _manifest_assumptions(selection),
         "pin_data_confidence": selection.board["confidence"],
@@ -285,6 +289,19 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         frame_gantry_y=args.frame_gantry_y,
         frame_extrusion_width=args.frame_extrusion_width,
         frame_margin=args.frame_margin,
+        xy_drive=args.xy_drive,
+        leveling=args.leveling,
+        bed_mesh=(getattr(args, "bed_mesh", "on") or "on") != "off",
+        gantry_corners=args.gantry_corners,
+        z_positions=args.z_positions,
+        level_points=args.level_points,
+        z_rotation_distance=args.z_rotation_distance,
+        z_gear_ratio=args.z_gear_ratio,
+        max_velocity=args.max_velocity,
+        max_accel=args.max_accel,
+        max_z_velocity=args.max_z_velocity,
+        max_z_accel=args.max_z_accel,
+        square_corner_velocity=args.square_corner_velocity,
     )
 
 
@@ -355,6 +372,7 @@ def selection_from_manifest(
     diag = selection.get("diag_pins") or {}
     switch = selection.get("z_endstop") or {}
     geometry = selection.get("geometry") or {}
+    saved_defaults = selection.get("defaults") or {}
     machine = selection.get("machine") or {}
     components = selection.get("components") or {}
     motion = selection.get("motion_motors") or {}
@@ -456,28 +474,58 @@ def selection_from_manifest(
         frame_margin=(
             frame_margin if frame_margin is not None else frame.get("margin")
         ),
+        xy_drive=selection.get("xy_drive"),
+        leveling=selection.get("leveling"),
+        bed_mesh=selection.get("bed_mesh", True),
+        gantry_corners=gantry_corners or (
+            ";".join(geometry["gantry_corners"])
+            if geometry.get("gantry_corners") else None
+        ),
+        z_positions=z_positions or (
+            ";".join(geometry["z_positions"])
+            if geometry.get("z_positions") else None
+        ),
+        level_points=level_points or (
+            ";".join(geometry["points"])
+            if geometry.get("points") else None
+        ),
+        z_rotation_distance=saved_defaults.get("z_rotation_distance"),
+        z_gear_ratio=saved_defaults.get("z_gear_ratio"),
+        max_velocity=saved_defaults.get("max_velocity"),
+        max_accel=saved_defaults.get("max_accel"),
+        max_z_velocity=saved_defaults.get("max_z_velocity"),
+        max_z_accel=saved_defaults.get("max_z_accel"),
+        square_corner_velocity=saved_defaults.get("square_corner_velocity"),
     )
 
 
 def matrix_selections(catalog: Catalog):
     for printer_id, printer in catalog.printers.items():
+        drives = [entry["id"] for entry in printer.get("xy_drives", [{"id": "ab"}])]
+        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
         for revision in printer["revisions"]:
             for bed in printer["sizes"]:
                 for board_id in catalog.boards:
                     board = catalog.boards[board_id]
                     for firmware in board["firmware_options"]:
                         for carriage in ("none", "tool-lite"):
-                            yield (
-                                printer_id,
-                                revision["id"],
-                                bed,
-                                board_id,
-                                board["variants"][0]["id"],
-                                firmware["id"],
-                                carriage,
-                                None,
-                                None,
-                            )
+                            for drive in drives:
+                                if drive == "awd" and "x1" not in board["pins"]:
+                                    continue
+                                for z_count in z_options:
+                                    yield (
+                                        printer_id,
+                                        revision["id"],
+                                        bed,
+                                        board_id,
+                                        board["variants"][0]["id"],
+                                        firmware["id"],
+                                        carriage,
+                                        None,
+                                        None,
+                                        z_count,
+                                        drive,
+                                    )
 
 
 def rejected_with_manifest(args: argparse.Namespace, parser: argparse.ArgumentParser) -> list[str]:
@@ -515,6 +563,19 @@ SELECTION_FLAGS = (
     ("z_endstop_y", "--z-endstop-y"),
     ("bed_soak", "--bed-soak"),
     ("z_motors", "--z-motors"),
+    ("xy_drive", "--xy-drive"),
+    ("leveling", "--leveling"),
+    ("bed_mesh", "--bed-mesh"),
+    ("gantry_corners", "--gantry-corners"),
+    ("z_positions", "--z-positions"),
+    ("level_points", "--level-points"),
+    ("z_rotation_distance", "--z-rotation-distance"),
+    ("z_gear_ratio", "--z-gear-ratio"),
+    ("max_velocity", "--max-velocity"),
+    ("max_accel", "--max-accel"),
+    ("max_z_velocity", "--max-z-velocity"),
+    ("max_z_accel", "--max-z-accel"),
+    ("square_corner_velocity", "--square-corner-velocity"),
     ("x_motor", "--x-motor"),
     ("y_motor", "--y-motor"),
     ("z_motor", "--z-motor"),
@@ -571,7 +632,14 @@ def main(argv: list[str] | None = None) -> int:
             failures = 0
             for selection_args in matrix_selections(catalog):
                 try:
-                    selection = catalog.resolve(*selection_args)
+                    if len(selection_args) > 9:
+                        selection = catalog.resolve(
+                            *selection_args[:9],
+                            z_motors=selection_args[9],
+                            xy_drive=selection_args[10],
+                        )
+                    else:
+                        selection = catalog.resolve(*selection_args)
                     write_bundle(
                         selection,
                         out_dir / selection.slug,
