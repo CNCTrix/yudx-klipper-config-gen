@@ -10,7 +10,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": true,
-      "help": "Printer family: yudx_corexy (flying gantry, CoreXY) or yudx_monolith (single belt, Monolith)."
+      "help": "Printer family: yudx_corexy (flying gantry, fixed bed, 4 Z motors, QGL) or yudx_monolith (single belt, fixed gantry, 2-4 Z motors, Z tilt)."
     },
     {
       "id": "revision",
@@ -210,6 +210,32 @@
       "help": "Z homing: the selected probe, or a physical Z endstop."
     },
     {
+      "id": "leveling",
+      "dest": "leveling",
+      "type": "choice",
+      "default": null,
+      "choices": [
+        "quad_gantry_level",
+        "z_tilt"
+      ],
+      "form_step": 4,
+      "actions_input": true,
+      "help": "Bed leveling: quad_gantry_level on the flying-gantry CoreXY or z_tilt on the fixed-gantry Monolith."
+    },
+    {
+      "id": "bed-mesh",
+      "dest": "bed_mesh",
+      "type": "choice",
+      "default": "on",
+      "choices": [
+        "on",
+        "off"
+      ],
+      "form_step": 4,
+      "actions_input": true,
+      "help": "Include the [bed_mesh] section and BED_MESH_CALIBRATE in PRINT_START (on), or omit them (off)."
+    },
+    {
       "id": "xy-diag-x",
       "dest": "xy_diag_x",
       "type": "text",
@@ -228,6 +254,106 @@
       "form_step": 0,
       "actions_input": true,
       "help": "Y driver DIAG pin for sensorless homing."
+    },
+    {
+      "id": "gantry-corners",
+      "dest": "gantry_corners",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override QGL gantry corners as x,y;x,y."
+    },
+    {
+      "id": "z-positions",
+      "dest": "z_positions",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override Z-tilt motor positions as x,y;x,y;... (one pair per Z motor)."
+    },
+    {
+      "id": "level-points",
+      "dest": "level_points",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override leveling probe points as x,y;x,y;..."
+    },
+    {
+      "id": "z-rotation-distance",
+      "dest": "z_rotation_distance",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override Z rotation distance in mm per revolution."
+    },
+    {
+      "id": "z-gear-ratio",
+      "dest": "z_gear_ratio",
+      "type": "text",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override Z gear ratio such as 80:16, or none to omit it."
+    },
+    {
+      "id": "max-velocity",
+      "dest": "max_velocity",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override [printer] max_velocity in mm/s."
+    },
+    {
+      "id": "max-accel",
+      "dest": "max_accel",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override [printer] max_accel in mm/s^2."
+    },
+    {
+      "id": "max-z-velocity",
+      "dest": "max_z_velocity",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override [printer] max_z_velocity in mm/s."
+    },
+    {
+      "id": "max-z-accel",
+      "dest": "max_z_accel",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override [printer] max_z_accel in mm/s^2."
+    },
+    {
+      "id": "square-corner-velocity",
+      "dest": "square_corner_velocity",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Override [printer] square_corner_velocity in mm/s."
     },
     {
       "id": "z-endstop-x",
@@ -267,7 +393,20 @@
       "choices": [],
       "form_step": 1,
       "actions_input": false,
-      "help": "Z motor count: 4 (four Z motors on the flying gantry or Monolith)."
+      "help": "Z motor count: 4 on the flying-gantry CoreXY, 2, 3 or 4 on the fixed-gantry Monolith bed."
+    },
+    {
+      "id": "xy-drive",
+      "dest": "xy_drive",
+      "type": "choice",
+      "default": null,
+      "choices": [
+        "ab",
+        "awd"
+      ],
+      "form_step": 1,
+      "actions_input": true,
+      "help": "XY motors: ab (two drivers) or awd (four drivers, generic_cartesian kinematics)."
     },
     {
       "id": "x-motor",

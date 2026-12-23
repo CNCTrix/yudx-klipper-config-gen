@@ -146,7 +146,23 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
     report.errors.extend(errors)
 
     required = set(REQUIRED_SECTIONS)
-    required.update({"stepper_x", "stepper_y", "stepper_z"})
+    awd = selection is not None and selection.xy_drive == "awd"
+    if awd:
+        required.update({
+            "carriage carriage_x",
+            "carriage carriage_y",
+            "carriage carriage_z",
+            "stepper a0",
+            "stepper a1",
+            "stepper b0",
+            "stepper b1",
+            "stepper z",
+        })
+        required.update(
+            f"stepper z{index}" for index in range(1, selection.z_motors)
+        )
+    else:
+        required.update({"stepper_x", "stepper_y", "stepper_z"})
     missing = required - set(sections)
     if selection is not None:
         if (
@@ -162,7 +178,7 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
             missing.add("safe_z_home")
         leveling_section = (
             "quad_gantry_level"
-            if selection.printer["leveling"] == "quad_gantry_level"
+            if selection.leveling_method == "quad_gantry_level"
             else "z_tilt"
         )
         if leveling_section not in sections:
@@ -262,16 +278,24 @@ def validate_config(text: str, selection: Selection | None = None) -> Validation
         _check_firmware_metadata(report, f"board {selection.board['id']}", selection.firmware)
 
         # Bed-size consistency checks.
-        x_section = dict(sections.get("stepper_x", []))
-        y_section = dict(sections.get("stepper_y", []))
-        z_section = dict(sections.get("stepper_z", []))
+        if selection.xy_drive == "awd":
+            x_name, y_name, z_name = (
+                "carriage carriage_x",
+                "carriage carriage_y",
+                "carriage carriage_z",
+            )
+        else:
+            x_name, y_name, z_name = "stepper_x", "stepper_y", "stepper_z"
+        x_section = dict(sections.get(x_name, []))
+        y_section = dict(sections.get(y_name, []))
+        z_section = dict(sections.get(z_name, []))
         expected_x = selection.geometry.get("x_max", selection.geometry["xy_max"])
         expected_y = selection.geometry.get("y_max", selection.geometry["xy_max"])
         expected_z = selection.geometry["z_max"]
         for name, section, expected in (
-            ("stepper_x", x_section, expected_x),
-            ("stepper_y", y_section, expected_y),
-            ("stepper_z", z_section, expected_z),
+            (x_name, x_section, expected_x),
+            (y_name, y_section, expected_y),
+            (z_name, z_section, expected_z),
         ):
             actual = section.get("position_max")
             try:
