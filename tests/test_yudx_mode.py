@@ -25,6 +25,7 @@ class YudxModeTests(unittest.TestCase):
         defaults = {
             "printer_id": "yudx_corexy",
             "revision_id": None,
+            "gantry_style": None,
             "bed": "300",
             "board_id": "octopus_v1_1",
             "variant_id": None,
@@ -283,9 +284,16 @@ class YudxModeTests(unittest.TestCase):
         self.assertEqual({d["id"] for d in corexy["xy_drives"]}, {"ab", "awd"})
         self.assertEqual({d["id"] for d in monolith["xy_drives"]}, {"ab", "awd"})
         self.assertEqual(corexy["z_motor_options"], [4])
-        self.assertEqual(monolith["z_motor_options"], [2, 3, 4])
+        self.assertEqual(monolith["z_motor_options"], [4, 3, 2])
         self.assertEqual(corexy["leveling"], "quad_gantry_level")
         self.assertEqual(monolith["leveling"], "z_tilt")
+        for printer in (corexy, monolith):
+            styles = {style["id"]: style for style in printer["gantry_styles"]}
+            self.assertEqual(set(styles), {"flying_gantry", "fixed_gantry"})
+            self.assertEqual(styles["flying_gantry"]["leveling"], "quad_gantry_level")
+            self.assertEqual(styles["flying_gantry"]["z_motor_options"], [4])
+            self.assertEqual(styles["fixed_gantry"]["leveling"], "z_tilt")
+            self.assertEqual(styles["fixed_gantry"]["z_motor_options"], [4, 3, 2])
 
     def test_awd_uses_generic_cartesian_with_four_xy_steppers(self):
         sel = self.select(board_id="mellow_flyboard_407zg", xy_drive="awd")
@@ -349,15 +357,59 @@ class YudxModeTests(unittest.TestCase):
         self.assertIn("[z_tilt]", cfg)
         self.assertEqual(len(sel.geometry["z_positions"]), 2)
 
-    def test_leveling_method_must_match_printer(self):
+    def test_leveling_method_must_match_gantry_style(self):
         with self.assertRaises(ConfigError) as caught:
             self.select(leveling="z_tilt")
         self.assertEqual(caught.exception.reason, "leveling")
         with self.assertRaises(ConfigError) as caught:
             self.select(printer_id="yudx_monolith", leveling="quad_gantry_level")
         self.assertEqual(caught.exception.reason, "leveling")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(gantry_style="fixed_gantry", leveling="quad_gantry_level")
+        self.assertEqual(caught.exception.reason, "leveling")
         mono = self.select(printer_id="yudx_monolith", leveling="z_tilt")
         self.assertEqual(mono.leveling_method, "z_tilt")
+        fixed = self.select(gantry_style="fixed_gantry")
+        self.assertEqual(fixed.leveling_method, "z_tilt")
+        flying = self.select(printer_id="yudx_monolith", gantry_style="flying_gantry")
+        self.assertEqual(flying.leveling_method, "quad_gantry_level")
+
+    def test_gantry_style_selects_leveling_z_motors_and_defaults(self):
+        for count in (4, 3, 2):
+            sel = self.select(gantry_style="fixed_gantry", z_motors=count)
+            self.assertEqual(sel.gantry_style["id"], "fixed_gantry")
+            self.assertEqual(sel.leveling_method, "z_tilt")
+            self.assertEqual(sel.defaults["z_rotation_distance"], "8")
+            self.assertIsNone(sel.defaults["z_gear_ratio"])
+            cfg = render_printer_cfg(sel)
+            self.assertIn("[z_tilt]", cfg)
+            self.assertNotIn("[quad_gantry_level]", cfg)
+            self.assertEqual(len(sel.geometry["z_positions"]), count)
+            report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+            self.assertTrue(report.ok, (count, report.errors))
+        with self.assertRaises(ConfigError) as caught:
+            self.select(gantry_style="fixed_gantry", z_motors=5)
+        self.assertEqual(caught.exception.reason, "z-motor-option")
+
+        flying = self.select(printer_id="yudx_monolith", gantry_style="flying_gantry")
+        self.assertEqual(flying.gantry_style["id"], "flying_gantry")
+        self.assertEqual(flying.leveling_method, "quad_gantry_level")
+        self.assertEqual(flying.z_motors, 4)
+        self.assertEqual(flying.defaults["z_rotation_distance"], "40")
+        self.assertEqual(flying.defaults["z_gear_ratio"], "80:16")
+        cfg = render_printer_cfg(flying)
+        self.assertIn("[quad_gantry_level]", cfg)
+        self.assertNotIn("[z_tilt]", cfg)
+        report = validate_config(cfg + "\n" + render_macros_cfg(flying), flying)
+        self.assertTrue(report.ok, report.errors)
+        with self.assertRaises(ConfigError) as caught:
+            self.select(
+                printer_id="yudx_monolith", gantry_style="flying_gantry", z_motors=3
+            )
+        self.assertEqual(caught.exception.reason, "z-motor-option")
+        with self.assertRaises(ConfigError) as caught:
+            self.select(gantry_style="not-a-style")
+        self.assertEqual(caught.exception.reason, "gantry-style")
 
     def test_bed_mesh_toggle(self):
         off = self.select(bed_mesh=False)
@@ -430,6 +482,7 @@ class YudxModeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = write_bundle(sel, Path(tmp), "2026-01-01")
         self.assertEqual(manifest["selection"]["xy_drive"], "awd")
+        self.assertEqual(manifest["selection"]["gantry_style"], "flying_gantry")
         self.assertEqual(manifest["selection"]["leveling"], "quad_gantry_level")
         self.assertTrue(manifest["selection"]["bed_mesh"])
         restored = selection_from_manifest(self.catalog, manifest)

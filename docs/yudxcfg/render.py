@@ -254,7 +254,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         )
     if leveling == "z_tilt":
         warnings.append(
-            "Monolith (moving bed) Z rotation_distance defaults to 8 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
+            "Fixed gantry (moving bed) Z rotation_distance defaults to 8 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
         )
     if sel.board["id"] == "octopus_pro_v1_0":
         warnings.append(

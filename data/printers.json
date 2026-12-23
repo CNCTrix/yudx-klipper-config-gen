@@ -9,6 +9,47 @@
       "leveling": "quad_gantry_level",
       "z_motors": 4,
       "short_label": "CoreXY (flying gantry)",
+      "gantry_style": "flying_gantry",
+      "gantry_styles": [
+        {
+          "id": "flying_gantry",
+          "label": "Flying gantry",
+          "leveling": "quad_gantry_level",
+          "z_motors": 4,
+          "z_motor_options": [
+            4
+          ],
+          "notes": "Flying gantry: the gantry moves on four Z motors with QUAD_GANTRY_LEVEL; the bed stays fixed.",
+          "defaults": {
+            "z_rotation_distance": "40",
+            "z_gear_ratio": "80:16",
+            "max_z_velocity": "50",
+            "max_z_accel": "350",
+            "qgl_speed": "100",
+            "qgl_max_adjust": "10"
+          }
+        },
+        {
+          "id": "fixed_gantry",
+          "label": "Fixed gantry",
+          "leveling": "z_tilt",
+          "z_motors": 3,
+          "z_motor_options": [
+            4,
+            3,
+            2
+          ],
+          "notes": "Fixed gantry: the bed moves on 4, 3 or 2 Z motors with Z_TILT_ADJUST; the gantry stays fixed.",
+          "defaults": {
+            "z_rotation_distance": "8",
+            "z_gear_ratio": null,
+            "max_z_velocity": "15",
+            "max_z_accel": "350",
+            "qgl_speed": "200",
+            "qgl_max_adjust": null
+          }
+        }
+      ],
       "revisions": [
         {
           "id": "original",
@@ -140,6 +181,47 @@
       "kinematics": "monolith",
       "leveling": "z_tilt",
       "z_motors": 3,
+      "gantry_style": "fixed_gantry",
+      "gantry_styles": [
+        {
+          "id": "flying_gantry",
+          "label": "Flying gantry",
+          "leveling": "quad_gantry_level",
+          "z_motors": 4,
+          "z_motor_options": [
+            4
+          ],
+          "notes": "Flying gantry: the gantry moves on four Z motors with QUAD_GANTRY_LEVEL; the bed stays fixed.",
+          "defaults": {
+            "z_rotation_distance": "40",
+            "z_gear_ratio": "80:16",
+            "max_z_velocity": "50",
+            "max_z_accel": "350",
+            "qgl_speed": "100",
+            "qgl_max_adjust": "10"
+          }
+        },
+        {
+          "id": "fixed_gantry",
+          "label": "Fixed gantry",
+          "leveling": "z_tilt",
+          "z_motors": 3,
+          "z_motor_options": [
+            4,
+            3,
+            2
+          ],
+          "notes": "Fixed gantry: the bed moves on 4, 3 or 2 Z motors with Z_TILT_ADJUST; the gantry stays fixed.",
+          "defaults": {
+            "z_rotation_distance": "8",
+            "z_gear_ratio": null,
+            "max_z_velocity": "15",
+            "max_z_accel": "350",
+            "qgl_speed": "200",
+            "qgl_max_adjust": null
+          }
+        }
+      ],
       "revisions": [
         {
           "id": "original",
@@ -261,9 +343,9 @@
         }
       ],
       "z_motor_options": [
-        2,
+        4,
         3,
-        4
+        2
       ]
     }
   ]

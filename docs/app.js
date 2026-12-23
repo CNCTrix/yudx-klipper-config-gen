@@ -205,9 +205,35 @@ function currentPrinter() {
   return data.printers.find((p) => p.id === state.printer) || data.printers[0];
 }
 
-function currentRevision(printer) {
-  const revisions = (printer && printer.revisions) || [];
-  return revisions.find((r) => r.id === state.revision) || revisions[0] || {};
+function gantryStyles(printer) {
+  const styles = (printer && printer.gantry_styles) || [];
+  if (styles.length) return styles;
+  return [{
+    id: (printer && printer.gantry_style) || 'flying_gantry',
+    label: printer && printer.gantry_style === 'fixed_gantry' ? 'Fixed gantry' : 'Flying gantry',
+    leveling: printerLeveling(printer),
+    z_motors: (printer && printer.z_motors) || 4,
+    z_motor_options: (printer && printer.z_motor_options) || [4],
+    notes: '',
+    defaults: {},
+  }];
+}
+
+function defaultGantryStyleId(printer) {
+  const styles = gantryStyles(printer);
+  const wanted = printer && printer.gantry_style;
+  return ((styles.find((s) => s.id === wanted) || styles[0] || {}).id) || '';
+}
+
+function currentGantryStyle(printer) {
+  const styles = gantryStyles(printer);
+  return styles.find((s) => s.id === state.gantry_style)
+    || styles.find((s) => s.id === (printer && printer.gantry_style))
+    || styles[0] || {};
+}
+
+function styleLeveling(printer) {
+  return currentGantryStyle(printer).leveling || printerLeveling(printer);
 }
 
 function currentBoard() {
@@ -225,7 +251,7 @@ function printerLeveling(printer) {
 
 const LEVELING_LABELS = {
   quad_gantry_level: 'Quad gantry level (flying gantry, 4 Z motors)',
-  z_tilt: 'Z tilt (fixed gantry, moving bed, 2-4 Z motors)',
+  z_tilt: 'Z tilt (fixed gantry, moving bed, 4, 3 or 2 Z motors)',
 };
 
 function boardSupply(board, variantId) {
@@ -258,7 +284,7 @@ function hvDriversReady(driver) {
 }
 
 const state = {
-  printer: '', revision: '', bed: '300', z_motors: '4', xy_drive: 'ab',
+  printer: '', gantry_style: '', bed: '300', z_motors: '4', xy_drive: 'ab',
   custom_bed_size: '',
   build_x: '', build_y: '', build_z: '',
   frame_outer_x: '', frame_outer_y: '', frame_outer_z: '',
@@ -369,10 +395,10 @@ function sanitizeState() {
     state.printer = data.printers[0].id;
   }
   const printer = currentPrinter();
-  const revisions = printer.revisions || [];
-  if (!revisions.some((r) => r.id === state.revision)) {
-    state.revision = (revisions[0] || {}).id || '';
+  if (!gantryStyles(printer).some((s) => s.id === state.gantry_style)) {
+    state.gantry_style = defaultGantryStyleId(printer);
   }
+  const style = currentGantryStyle(printer);
   const beds = Object.keys(printer.sizes || {});
   if (!beds.includes(String(state.bed)) && state.bed !== 'custom') {
     state.bed = beds[0] || '300';
@@ -381,12 +407,12 @@ function sanitizeState() {
   if (!driveOptions.includes(state.xy_drive)) {
     state.xy_drive = driveOptions[0] || 'ab';
   }
-  const validLeveling = printerLeveling(printer);
+  const validLeveling = style.leveling || printerLeveling(printer);
   if (state.leveling !== validLeveling) state.leveling = validLeveling;
   if (!['on', 'off'].includes(state.bed_mesh)) state.bed_mesh = 'on';
-  const zOptions = (printer.z_motor_options || [printer.z_motors]).map(String);
+  const zOptions = (style.z_motor_options || printer.z_motor_options || [printer.z_motors]).map(String);
   if (!zOptions.includes(String(state.z_motors))) {
-    state.z_motors = zOptions[0] || '4';
+    state.z_motors = String(style.z_motors || zOptions[0] || '4');
   }
   if (!data.boards.some((b) => b.id === state.board)) {
     state.board = data.boards[0].id;
@@ -515,7 +541,7 @@ async function boot() {
     code = Object.fromEntries(sources.map((path, i) => [path.split('/').pop(), loaded[i]]));
 
     state.printer = data.printers[0].id;
-    state.revision = (currentPrinter().revisions[0] || {}).id || '';
+    state.gantry_style = defaultGantryStyleId(currentPrinter());
     state.board = data.boards[0].id;
     state.probe = data.probes[0].id;
     state.mains = ((data.mains || [])[0] || {}).id || 'na_120_60';
@@ -539,15 +565,15 @@ async function boot() {
 
 function renderMachine() {
   const printer = currentPrinter();
-  const revision = currentRevision(printer);
+  const style = currentGantryStyle(printer);
   const board = currentBoard();
   const size = (printer.sizes || {})[state.bed] || {};
   const bedHeaters = size.bed_heaters || {};
   const typicalBedWatts = bedHeaters[`${state.bed_power}_watts`];
-  const revisionOptions = (printer.revisions || []).map((r) => [r.id, r.label || r.id]);
+  const gantryOptions = gantryStyles(printer).map((s) => [s.id, s.label || s.id]);
   const bedOptions = Object.keys(printer.sizes || {}).map((b) => [b, `${b} mm`])
     .concat([['custom', 'Custom size']]);
-  const zOptions = (printer.z_motor_options || [printer.z_motors])
+  const zOptions = (style.z_motor_options || printer.z_motor_options || [printer.z_motors])
     .map((z) => [String(z), `${z} Z motors`]);
   const driveOptions = (printer.xy_drives || [{ id: 'ab', label: 'AB motors (2 XY drivers)' }])
     .map((entry) => [entry.id, entry.label || entry.id]);
@@ -627,8 +653,8 @@ function renderMachine() {
       ${select('printer', 'Which YUDX printer do you have?',
         data.printers.map((p) => [p.id, p.name]), state.printer,
         `${printer.name}: ${printer.kinematics} kinematics, ${printer.leveling}.`)}
-      ${select('revision', 'Revision', revisionOptions, state.revision,
-        revision.notes || 'Board revision for this printer family.')}
+      ${select('gantry_style', 'Gantry Style', gantryOptions, state.gantry_style,
+        style.notes || 'Choose how the gantry and bed move.')}
       ${select('xy_drive', 'XY motor drive', driveOptions, state.xy_drive,
         state.xy_drive === 'awd'
           ? 'AWD uses four XY motors with generic_cartesian kinematics; on an eight-driver board the second X and Y motors use the E sockets.'
@@ -639,9 +665,9 @@ function renderMachine() {
           'Custom bed side length; leveling geometry is derived from the bed and build dimensions.')
         : ''}
       ${select('z_motors', 'Z motor count', zOptions, state.z_motors,
-        printerLeveling(printer) === 'quad_gantry_level'
-          ? 'The flying-gantry CoreXY uses four Z motors with QUAD_GANTRY_LEVEL.'
-          : 'The fixed-gantry Monolith bed can use 2, 3 or 4 Z motors with Z_TILT_ADJUST.')}
+        (style.leveling || printerLeveling(printer)) === 'quad_gantry_level'
+          ? 'A flying gantry uses four Z motors with QUAD_GANTRY_LEVEL.'
+          : 'A fixed gantry moving bed can use 4, 3 or 2 Z motors with Z_TILT_ADJUST.')}
       <h3>X, Y and Z motors</h3>
       <p class="hint">Pick the motor on each axis, or enter its rated current from the label. The generator warns when the board's run_current is above the motor's rating; it never changes run_current itself.</p>
       ${motors}
@@ -651,21 +677,27 @@ function renderMachine() {
     </div>`;
   bind('printer', 'printer', () => {
     const next = currentPrinter();
-    const revs = next.revisions || [];
-    if (!revs.some((r) => r.id === state.revision)) {
-      state.revision = (revs[0] || {}).id || '';
-    }
+    state.gantry_style = defaultGantryStyleId(next);
+    const nextStyle = currentGantryStyle(next);
     const beds = Object.keys(next.sizes || {});
     if (!beds.includes(String(state.bed)) && state.bed !== 'custom') {
       state.bed = beds[0] || '300';
     }
-    const zs = (next.z_motor_options || [next.z_motors]).map(String);
-    state.z_motors = String(next.z_motors || zs[0] || '4');
+    const zs = (nextStyle.z_motor_options || next.z_motor_options || [next.z_motors]).map(String);
+    state.z_motors = String(nextStyle.z_motors || next.z_motors || zs[0] || '4');
     const drives = (next.xy_drives || [{ id: 'ab' }]).map((entry) => entry.id);
     if (!drives.includes(state.xy_drive)) state.xy_drive = drives[0] || 'ab';
-    state.leveling = printerLeveling(next);
+    state.leveling = nextStyle.leveling || printerLeveling(next);
   });
-  ['revision', 'bed', 'z_motors', 'xy_drive'].forEach((key) => bind(key, key));
+  bind('gantry_style', 'gantry_style', () => {
+    const chosen = currentGantryStyle(currentPrinter());
+    const zs = (chosen.z_motor_options || [chosen.z_motors || 4]).map(String);
+    if (!zs.includes(String(state.z_motors))) {
+      state.z_motors = String(chosen.z_motors || zs[0] || '4');
+    }
+    state.leveling = chosen.leveling || printerLeveling(currentPrinter());
+  });
+  ['bed', 'z_motors', 'xy_drive'].forEach((key) => bind(key, key));
   if (state.bed === 'custom') {
     bindNumeric('custom_bed_size', 'custom_bed_size');
     applyFieldError('custom_bed_size');
@@ -794,7 +826,7 @@ function renderProbe() {
   const probe = data.probes.find((p) => p.id === state.probe) || data.probes[0];
   const board = currentBoard();
   const printer = currentPrinter();
-  const leveling = printerLeveling(printer);
+  const leveling = styleLeveling(printer);
   const levelingOptions = [[leveling, LEVELING_LABELS[leveling] || leveling]];
   const probePinDefault = ((board.pins || {}).probe_pin) || '';
   const notes = (probe.notes || []).join(' ');
@@ -864,8 +896,8 @@ function renderProbe() {
       <h3>Bed leveling and mesh</h3>
       ${select('leveling', 'Leveling method', levelingOptions, state.leveling || leveling,
         leveling === 'quad_gantry_level'
-          ? 'The flying-gantry CoreXY levels the gantry with QUAD_GANTRY_LEVEL.'
-          : 'The fixed-gantry Monolith bed levels with Z_TILT_ADJUST.')}
+          ? 'A flying gantry levels with QUAD_GANTRY_LEVEL.'
+          : 'A fixed gantry moving bed levels with Z_TILT_ADJUST.')}
       ${select('bed_mesh', 'Bed mesh', [
         ['on', 'On - add [bed_mesh] and BED_MESH_CALIBRATE'],
         ['off', 'Off - no bed mesh'],
@@ -966,7 +998,7 @@ function geometrySummary() {
 
 function renderReview() {
   const printer = currentPrinter();
-  const revision = currentRevision(printer);
+  const style = currentGantryStyle(printer);
   const board = currentBoard();
   const probe = data.probes.find((p) => p.id === state.probe) || {};
   const thermistor = (data.thermistors || [])
@@ -976,13 +1008,14 @@ function renderReview() {
   const firmware = (board.firmware_options || []).find((f) => f.id === state.firmware) || {};
   const canon = (data.canAdapters || []).find((a) => a.id === state.can_adapter) || {};
   const rows = Object.entries({
-    'Printer': `${printer.name} (${revision.label || revision.id || 'default'})`,
+    'Printer': printer.name,
+    'Gantry style': style.label || style.id || '-',
     'Kinematics': state.xy_drive === 'awd' ? 'generic_cartesian (AWD)' : printer.kinematics,
     'XY drive': state.xy_drive === 'awd' ? 'AWD (4 motors)' : 'AB (2 motors)',
     'Bed': state.bed === 'custom'
       ? `${state.custom_bed_size || '?'} mm (custom)` : `${state.bed} mm`,
     'Z motors': String(state.z_motors),
-    'Leveling': state.leveling || printerLeveling(printer),
+    'Leveling': state.leveling || styleLeveling(printer),
     'Bed mesh': state.bed_mesh === 'off' ? 'Off' : 'On',
     ...(geometrySummary() ? { 'Geometry/motion overrides': geometrySummary() } : {}),
     'Build area': [state.build_x, state.build_y, state.build_z].filter(Boolean).join(' x ') || 'printer presets',
@@ -1055,12 +1088,13 @@ function buildArgs() {
   const add = (flag, value) => {
     if (value !== '' && value !== null && value !== undefined) args.push(flag, String(value));
   };
-  add('--revision', state.revision);
+  const style = currentGantryStyle(printer);
+  add('--gantry-style', state.gantry_style);
   if (state.xy_drive && state.xy_drive !== 'ab') args.push('--xy-drive', state.xy_drive);
-  if (String(state.z_motors) !== String(printer.z_motors)) {
+  if (String(state.z_motors) !== String(style.z_motors || printer.z_motors)) {
     args.push('--z-motors', String(state.z_motors));
   }
-  add('--leveling', state.leveling || printerLeveling(printer));
+  add('--leveling', state.leveling || styleLeveling(printer));
   if (state.bed_mesh === 'off') args.push('--bed-mesh', 'off');
   add('--gantry-corners', state.gantry_corners);
   add('--z-positions', state.z_positions);
@@ -1231,7 +1265,7 @@ rc = generate.main(list(argv))
 // --explain returns a reason code, so the form can say what does not fit and
 // open the step that owns the choice instead of dumping the raw generator line.
 const reasonSteps = {
-  'unknown-printer': 0, 'unknown-revision': 0, 'unknown-bed': 0,
+  'unknown-printer': 0, 'gantry-style': 0, 'unknown-bed': 0,
   'z-motor-option': 0, 'xy-drive': 0,
   'motion-motor': 0, 'bed-power': 0, 'mains': 0, 'unknown-thermistor': 0,
   'unknown-board': 1, 'unknown-variant': 1, 'unknown-firmware': 1,
@@ -1244,17 +1278,17 @@ const reasonSteps = {
 
 const reasonHints = {
   'unknown-printer': 'Pick a printer from the catalog.',
-  'unknown-revision': 'Pick a revision that exists for this printer.',
+  'gantry-style': 'Pick flying gantry or fixed gantry.',
   'unknown-bed': 'Pick a bed size this printer supports.',
   'unknown-board': 'Pick a mainboard from the catalog.',
   'unknown-variant': 'Pick a board version from the catalog.',
   'unknown-firmware': 'Pick a firmware option this board supports.',
-  'z-motor-option': 'This printer does not offer the requested number of Z motors.',
+  'z-motor-option': 'This gantry style does not offer the requested number of Z motors.',
   'xy-drive': 'This printer offers AB or AWD XY motors.',
   'z-drivers': 'This mainboard has fewer Z drivers than the printer needs.',
   'awd-slots': 'AWD needs four XY driver slots (X, Y, X1 and Y1); pick a board with those sockets.',
   'awd-endstops': 'AWD needs wired X and Y endstops; sensorless homing is not available for AWD.',
-  'leveling': 'The flying-gantry CoreXY uses QUAD_GANTRY_LEVEL and the fixed-gantry Monolith uses Z_TILT_ADJUST.',
+  'leveling': 'A flying gantry uses QUAD_GANTRY_LEVEL and a fixed gantry uses Z_TILT_ADJUST.',
   'geometry': 'Check the leveling geometry override format and count for this printer.',
   'carriage': 'Carriage must be direct wiring or Fly Tool-Lite CAN.',
   'toolhead-connection': 'Tool-Lite is a CAN carriage board; use the CAN data link.',

@@ -51,7 +51,11 @@ test('the form loads with the YUDX printer catalog', async ({ page }) => {
     .evaluateAll((options) => options.map((option) => option.value));
   expect(printers).toEqual(['yudx_corexy', 'yudx_monolith']);
   await expect(page.locator('#printer')).toHaveValue('yudx_corexy');
-  await expect(page.locator('#revision')).toHaveValue('original');
+  await expect(page.locator('#gantry_style')).toHaveValue('flying_gantry');
+  await expect(page.locator('label[for="gantry_style"]')).toHaveText('Gantry Style');
+  const gantryStyles = await page.locator('#gantry_style option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(gantryStyles).toEqual(['flying_gantry', 'fixed_gantry']);
   const beds = await page.locator('#bed option')
     .evaluateAll((options) => options.map((option) => option.value));
   expect(beds).toEqual(['250', '300', '350', 'custom']);
@@ -63,19 +67,29 @@ test('the form loads with the YUDX printer catalog', async ({ page }) => {
   expect(drives).toEqual(['ab', 'awd']);
 });
 
-test('step 1 switches printer style, AWD and Monolith Z motor counts', async ({ page }) => {
+test('step 1 switches gantry style, printer style, AWD and Z motor counts', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.locator('#wizard')).toBeVisible();
   await page.selectOption('#xy_drive', 'awd');
+  await page.selectOption('#gantry_style', 'fixed_gantry');
+  const fixedCorexyZ = await page.locator('#z_motors option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(fixedCorexyZ).toEqual(['4', '3', '2']);
+  await page.selectOption('#gantry_style', 'flying_gantry');
+  const flyingZ = await page.locator('#z_motors option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(flyingZ).toEqual(['4']);
   await page.selectOption('#printer', 'yudx_monolith');
+  await expect(page.locator('#gantry_style')).toHaveValue('fixed_gantry');
   const zMotors = await page.locator('#z_motors option')
     .evaluateAll((options) => options.map((option) => option.value));
-  expect(zMotors).toEqual(['2', '3', '4']);
+  expect(zMotors).toEqual(['4', '3', '2']);
   await expect(page.locator('#z_motors')).toHaveValue('3');
   await page.selectOption('#z_motors', '2');
   await toReview(page);
   await expect(page.locator('#step')).toContainText('XY drive: AWD (4 motors)');
   await expect(page.locator('#step')).toContainText('Kinematics: generic_cartesian (AWD)');
+  await expect(page.locator('#step')).toContainText('Gantry style: Fixed gantry');
   await expect(page.locator('#step')).toContainText('Z motors: 2');
   await expect(page.locator('#step')).toContainText('Leveling: z_tilt');
 });

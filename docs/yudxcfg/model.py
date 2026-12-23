@@ -570,6 +570,7 @@ class Selection:
 
     printer: dict[str, Any]
     revision: dict[str, Any]
+    gantry_style: dict[str, Any]
     bed: str
     geometry: dict[str, Any]
     board: dict[str, Any]
@@ -657,8 +658,9 @@ class Selection:
 
     @property
     def name(self) -> str:
+        style = self.gantry_style.get("label") or self.revision["label"]
         return (
-            f"{self.printer['name']} {self.revision['label']} "
+            f"{self.printer['name']} {style} "
             f"{self.bed}mm on {self.board['name']} ({self.variant['label']})"
         )
 
@@ -666,7 +668,7 @@ class Selection:
     def slug(self) -> str:
         parts = [
             self.printer["id"],
-            self.revision["id"],
+            self.gantry_style.get("id") or self.revision["id"],
             f"{self.bed}mm",
             self.board["id"],
             self.variant["id"],
@@ -718,6 +720,9 @@ class Catalog:
 
     def revision_options(self, printer_id: str) -> list[str]:
         return [r["id"] for r in self.printers[printer_id]["revisions"]]
+
+    def gantry_style_options(self, printer_id: str) -> list[str]:
+        return [s["id"] for s in self.printers[printer_id].get("gantry_styles", [])]
 
     def bed_options(self, printer_id: str) -> list[str]:
         return list(self.printers[printer_id]["sizes"])
@@ -797,6 +802,7 @@ class Catalog:
         frame_extrusion_width: str | None = None,
         frame_margin: str | None = None,
         xy_drive: str | None = None,
+        gantry_style: str | None = None,
         leveling: str | None = None,
         bed_mesh: bool = True,
         gantry_corners: str | None = None,
@@ -836,30 +842,68 @@ class Catalog:
                 },
             )
 
-        allowed_leveling = [printer.get("leveling", "quad_gantry_level")]
+        styles = {entry["id"]: entry for entry in printer.get("gantry_styles") or []}
+        if not styles:
+            fallback_id = printer.get("gantry_style") or "flying_gantry"
+            styles = {
+                fallback_id: {
+                    "id": fallback_id,
+                    "label": "Flying gantry" if fallback_id == "flying_gantry" else "Fixed gantry",
+                    "leveling": printer.get("leveling", "quad_gantry_level"),
+                    "z_motors": int(printer["z_motors"]),
+                    "z_motor_options": [
+                        int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])
+                    ],
+                    "defaults": {},
+                }
+            }
+        default_style_id = printer.get("gantry_style") or next(iter(styles))
+        resolved_style_id = (gantry_style or default_style_id).strip().lower()
+        if resolved_style_id not in styles:
+            offered = ", ".join(styles)
+            raise ConfigError(
+                f"{printer['name']} offers gantry style {offered}, not {resolved_style_id}",
+                reason="gantry-style",
+                field="printer",
+                details={
+                    "printer": printer_id,
+                    "gantry_style": resolved_style_id,
+                    "allowed": list(styles),
+                },
+            )
+        style = styles[resolved_style_id]
+
+        allowed_leveling = [style.get("leveling", printer.get("leveling", "quad_gantry_level"))]
         resolved_leveling = (leveling or allowed_leveling[0]).strip().lower()
         if resolved_leveling not in allowed_leveling:
             raise ConfigError(
-                f"{printer['name']} uses {allowed_leveling[0]}, not {resolved_leveling}",
+                f"{style.get('label', resolved_style_id)} uses {allowed_leveling[0]}, "
+                f"not {resolved_leveling}",
                 reason="leveling",
                 field="printer",
                 details={
                     "printer": printer_id,
+                    "gantry_style": resolved_style_id,
                     "leveling": resolved_leveling,
                     "allowed": allowed_leveling,
                 },
             )
 
-        requested_z = int(printer["z_motors"]) if z_motors is None else int(z_motors)
-        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
+        style_z = int(style.get("z_motors", printer["z_motors"]))
+        requested_z = style_z if z_motors is None else int(z_motors)
+        z_options = [
+            int(v)
+            for v in style.get("z_motor_options", printer.get("z_motor_options", [style_z]))
+        ]
         if requested_z not in z_options:
             raise ConfigError(
-                f"{printer['name']} supports {', '.join(str(v) for v in z_options)} "
-                f"Z motors, not {requested_z}",
+                f"{style.get('label', resolved_style_id)} supports "
+                f"{', '.join(str(v) for v in z_options)} Z motors, not {requested_z}",
                 reason="z-motor-option",
                 field="printer",
                 details={
                     "printer": printer_id,
+                    "gantry_style": resolved_style_id,
                     "requested": requested_z,
                     "allowed": z_options,
                 },
@@ -926,7 +970,8 @@ class Catalog:
                 f"{float(geometry['x_max']) / 2:g}",
                 f"{max(1.0, float(geometry['y_max']) - 5):g}",
             ]
-        if custom_bed or build_overridden:
+        style_changed = resolved_leveling != printer.get("leveling", "quad_gantry_level")
+        if custom_bed or build_overridden or style_changed:
             geometry = derive_geometry(
                 resolved_leveling,
                 float(geometry["x_max"]),
@@ -935,7 +980,7 @@ class Catalog:
                 probe_x=float(bed),
                 probe_y=float(bed),
             )
-        if resolved_leveling == "z_tilt" and requested_z != int(printer["z_motors"]):
+        if resolved_leveling == "z_tilt" and len(geometry.get("z_positions", [])) != requested_z:
             geometry, adjust_warnings = _adjust_z_geometry(geometry, requested_z)
             build_warnings.extend(adjust_warnings)
         if xy_overridden and not custom_bed:
@@ -1401,7 +1446,7 @@ class Catalog:
 
         resolved_pulley = _optional_text(xy_pulley, "XY pulley teeth")
         resolved_filament = filament or "1.75"
-        defaults_overrides: dict[str, str] = {}
+        defaults_overrides: dict[str, Any] = dict(style.get("defaults") or {})
         if resolved_pulley:
             defaults_overrides["xy_rotation_distance"] = (
                 f"{float(resolved_pulley) * 2:g}"
@@ -1433,6 +1478,7 @@ class Catalog:
         return Selection(
             printer=printer,
             revision=revision,
+            gantry_style=style,
             bed=bed,
             geometry=geometry,
             board=board,

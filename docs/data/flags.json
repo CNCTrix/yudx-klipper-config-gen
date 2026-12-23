@@ -10,17 +10,20 @@
       "choices": [],
       "form_step": 1,
       "actions_input": true,
-      "help": "Printer family: yudx_corexy (flying gantry, fixed bed, 4 Z motors, QGL) or yudx_monolith (single belt, fixed gantry, 2-4 Z motors, Z tilt)."
+      "help": "Printer family: yudx_corexy (CoreXY) or yudx_monolith (single belt Monolith)."
     },
     {
-      "id": "revision",
-      "dest": "revision",
+      "id": "gantry-style",
+      "dest": "gantry_style",
       "type": "choice",
       "default": null,
-      "choices": [],
+      "choices": [
+        "flying_gantry",
+        "fixed_gantry"
+      ],
       "form_step": 1,
       "actions_input": true,
-      "help": "Board revision for the selected printer family."
+      "help": "Gantry style: flying_gantry (QUAD_GANTRY_LEVEL, 4 Z motors) or fixed_gantry (Z_TILT_ADJUST, 4, 3 or 2 Z motors)."
     },
     {
       "id": "bed",
@@ -220,7 +223,7 @@
       ],
       "form_step": 4,
       "actions_input": true,
-      "help": "Bed leveling: quad_gantry_level on the flying-gantry CoreXY or z_tilt on the fixed-gantry Monolith."
+      "help": "Bed leveling: quad_gantry_level for a flying gantry or z_tilt for a fixed gantry; must match the gantry style."
     },
     {
       "id": "bed-mesh",
@@ -393,7 +396,7 @@
       "choices": [],
       "form_step": 1,
       "actions_input": false,
-      "help": "Z motor count: 4 on the flying-gantry CoreXY, 2, 3 or 4 on the fixed-gantry Monolith bed."
+      "help": "Z motor count: 4 on a flying gantry, 4, 3 or 2 on a fixed gantry moving bed."
     },
     {
       "id": "xy-drive",
@@ -721,7 +724,7 @@
       "choices": [],
       "form_step": 0,
       "actions_input": false,
-      "help": "Generate every valid printer/revision/bed/board/firmware combination."
+      "help": "Generate every valid printer/gantry-style/bed/board/firmware combination."
     },
     {
       "id": "fail-on-errors",

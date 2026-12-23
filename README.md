@@ -32,9 +32,13 @@ python generate.py --printer yudx_corexy --bed 320 --board octopus_v1_1 --out ou
 python generate.py --printer yudx_corexy --bed 300 --board mellow_flyboard_407zg \
   --xy-drive awd --out out/my-awd
 
-# Monolith with a 2 Z motor moving bed, Z tilt and no bed mesh
+# Monolith with a fixed gantry, 2 Z motor moving bed, Z tilt and no bed mesh
 python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 \
-  --z-motors 2 --bed-mesh off --out out/my-monolith
+  --gantry-style fixed_gantry --z-motors 2 --bed-mesh off --out out/my-monolith
+
+# CoreXY with a fixed gantry and 3 Z motors
+python generate.py --printer yudx_corexy --bed 300 --board octopus_v1_1 \
+  --gantry-style fixed_gantry --z-motors 3 --out out/my-corexy-fixed
 ```
 
 The generated bundle contains:
@@ -53,14 +57,21 @@ The machine config deliberately has no `[extruder]`, hotend fan, part fans or LE
 
 Copy `printer.cfg` (and `essential_macros.cfg`) to `~/printer_data/config/` on your Klipper host, then run your toolchanger's config generator (`configure.py --from-config`) to add the toolchanger files.
 
-## Kinematics
+## Kinematics and gantry style
 
 Two kinematics are supported:
 
 | Kinematics | Description |
 |------------|-------------|
-| **CoreXY** (default) | Flying gantry, fixed bed, independent X/Y belts, 4 Z motors, QUAD_GANTRY_LEVEL |
-| **Monolith** | Single belt drives X and Y together, fixed gantry with moving bed, 2, 3 or 4 Z motors, Z_TILT_ADJUST |
+| **CoreXY** (default) | Independent X/Y belts; default gantry style is flying gantry |
+| **Monolith** | Single belt drives X and Y together; default gantry style is fixed gantry |
+
+Each printer offers two gantry styles:
+
+| Gantry style | Leveling | Z motors |
+|--------------|----------|----------|
+| **Flying gantry** | `[quad_gantry_level]`, fixed bed | 4 |
+| **Fixed gantry** | `[z_tilt]`, moving bed | 4, 3 or 2 |
 
 Both printers offer AB (two XY drivers) and AWD (four XY motors). AWD uses Klipper's `generic_cartesian` kinematics with carriage and four XY stepper sections (`a0`, `a1`, `b0`, `b1`). On an eight-driver board the second X and Y motors reuse the E sockets, so the extruder must be driven by your toolchanger or a toolhead board; the generator warns when this applies. Boards without X1/Y1 sockets are rejected for AWD.
 
@@ -68,10 +79,10 @@ Bed presets are 250, 300 and 350 mm. Any other numeric size is accepted as a cus
 
 ## Leveling and bed mesh
 
-| Printer | Leveling | Bed mesh |
-|---------|----------|----------|
-| CoreXY (flying gantry) | `[quad_gantry_level]` | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
-| Monolith (fixed gantry) | `[z_tilt]` with one Z position per motor | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
+| Gantry style | Leveling | Bed mesh |
+|--------------|----------|----------|
+| Flying gantry | `[quad_gantry_level]` | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
+| Fixed gantry | `[z_tilt]` with one Z position per motor | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
 
 Use `--bed-mesh off` to omit `[bed_mesh]` and `BED_MESH_CALIBRATE`.
 

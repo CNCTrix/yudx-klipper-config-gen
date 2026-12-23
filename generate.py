@@ -77,9 +77,9 @@ def _add_flag_arguments(parser: argparse.ArgumentParser) -> None:
 def show_catalog(catalog: Catalog) -> None:
     print("Printers:")
     for printer_id, printer in catalog.printers.items():
-        revisions = ", ".join(r["id"] for r in printer["revisions"])
+        styles = ", ".join(s["id"] for s in printer.get("gantry_styles", []))
         beds = ", ".join(catalog.bed_options(printer_id))
-        print(f"  {printer_id:16} {printer['name']:20} revisions: {revisions} | beds: {beds}")
+        print(f"  {printer_id:16} {printer['name']:20} gantry styles: {styles} | beds: {beds}")
     print("\nBoards:")
     for board_id, board in catalog.boards.items():
         print(f"  {board_id:24} {board['name']} [{board['confidence']}]")
@@ -142,6 +142,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
         "selection": {
             "printer": selection.printer["id"],
             "revision": selection.revision["id"],
+            "gantry_style": selection.gantry_style["id"],
             "bed_mm": selection.bed,
             "z_motors": selection.z_motors,
             "kinematics": selection.kinematics,
@@ -236,7 +237,7 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         raise ConfigError("--printer, --bed and --board are required (or use --list / --matrix)")
     return catalog.resolve(
         args.printer,
-        args.revision,
+        None,
         args.bed,
         args.board,
         args.variant,
@@ -290,6 +291,7 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         frame_extrusion_width=args.frame_extrusion_width,
         frame_margin=args.frame_margin,
         xy_drive=args.xy_drive,
+        gantry_style=args.gantry_style,
         leveling=args.leveling,
         bed_mesh=(getattr(args, "bed_mesh", "on") or "on") != "off",
         gantry_corners=args.gantry_corners,
@@ -475,6 +477,10 @@ def selection_from_manifest(
             frame_margin if frame_margin is not None else frame.get("margin")
         ),
         xy_drive=selection.get("xy_drive"),
+        gantry_style=selection.get("gantry_style") or {
+            "quad_gantry_level": "flying_gantry",
+            "z_tilt": "fixed_gantry",
+        }.get(selection.get("leveling")),
         leveling=selection.get("leveling"),
         bed_mesh=selection.get("bed_mesh", True),
         gantry_corners=gantry_corners or (
@@ -502,30 +508,36 @@ def selection_from_manifest(
 def matrix_selections(catalog: Catalog):
     for printer_id, printer in catalog.printers.items():
         drives = [entry["id"] for entry in printer.get("xy_drives", [{"id": "ab"}])]
-        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
-        for revision in printer["revisions"]:
-            for bed in printer["sizes"]:
-                for board_id in catalog.boards:
-                    board = catalog.boards[board_id]
-                    for firmware in board["firmware_options"]:
-                        for carriage in ("none", "tool-lite"):
-                            for drive in drives:
-                                if drive == "awd" and "x1" not in board["pins"]:
-                                    continue
-                                for z_count in z_options:
-                                    yield (
-                                        printer_id,
-                                        revision["id"],
-                                        bed,
-                                        board_id,
-                                        board["variants"][0]["id"],
-                                        firmware["id"],
-                                        carriage,
-                                        None,
-                                        None,
-                                        z_count,
-                                        drive,
-                                    )
+        styles = printer.get("gantry_styles") or [{
+            "id": printer.get("gantry_style", "flying_gantry"),
+            "z_motor_options": printer.get("z_motor_options", [printer["z_motors"]]),
+        }]
+        for style in styles:
+            z_options = [int(v) for v in style.get("z_motor_options", [printer["z_motors"]])]
+            for revision in printer["revisions"]:
+                for bed in printer["sizes"]:
+                    for board_id in catalog.boards:
+                        board = catalog.boards[board_id]
+                        for firmware in board["firmware_options"]:
+                            for carriage in ("none", "tool-lite"):
+                                for drive in drives:
+                                    if drive == "awd" and "x1" not in board["pins"]:
+                                        continue
+                                    for z_count in z_options:
+                                        yield (
+                                            printer_id,
+                                            revision["id"],
+                                            bed,
+                                            board_id,
+                                            board["variants"][0]["id"],
+                                            firmware["id"],
+                                            carriage,
+                                            None,
+                                            None,
+                                            z_count,
+                                            drive,
+                                            style["id"],
+                                        )
 
 
 def rejected_with_manifest(args: argparse.Namespace, parser: argparse.ArgumentParser) -> list[str]:
@@ -538,7 +550,7 @@ def rejected_with_manifest(args: argparse.Namespace, parser: argparse.ArgumentPa
 
 SELECTION_FLAGS = (
     ("printer", "--printer"),
-    ("revision", "--revision"),
+    ("gantry_style", "--gantry-style"),
     ("bed", "--bed"),
     ("board", "--board"),
     ("variant", "--variant"),
@@ -637,6 +649,7 @@ def main(argv: list[str] | None = None) -> int:
                             *selection_args[:9],
                             z_motors=selection_args[9],
                             xy_drive=selection_args[10],
+                            gantry_style=selection_args[11] if len(selection_args) > 11 else None,
                         )
                     else:
                         selection = catalog.resolve(*selection_args)
