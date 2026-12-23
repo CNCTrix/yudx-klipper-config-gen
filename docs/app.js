@@ -42,6 +42,12 @@ const numericFields = {
   rated_y: { label: 'Y motor rated current', positive: true },
   rated_z: { label: 'Z motor rated current', positive: true },
   chamber_temp: { label: 'Chamber temperature', min: -20, max: 100 },
+  z_rotation_distance: { label: 'Z rotation distance', positive: true },
+  max_velocity: { label: 'Max velocity', positive: true },
+  max_accel: { label: 'Max accel', positive: true },
+  max_z_velocity: { label: 'Max Z velocity', positive: true },
+  max_z_accel: { label: 'Max Z accel', positive: true },
+  square_corner_velocity: { label: 'Square corner velocity', nonnegative: true },
 };
 
 const errorFields = [
@@ -68,6 +74,12 @@ const errorFields = [
   { pattern: /z switch y/i, field: 'z_endstop_y', step: 3 },
   { pattern: /bed heat soak/i, field: 'bed_soak', step: 3 },
   { pattern: /bed heater rating/i, field: 'bed_watts', step: 0 },
+  { pattern: /z rotation distance/i, field: 'z_rotation_distance', step: 3 },
+  { pattern: /max velocity/i, field: 'max_velocity', step: 3 },
+  { pattern: /max accel/i, field: 'max_accel', step: 3 },
+  { pattern: /max z velocity/i, field: 'max_z_velocity', step: 3 },
+  { pattern: /max z accel/i, field: 'max_z_accel', step: 3 },
+  { pattern: /square corner velocity/i, field: 'square_corner_velocity', step: 3 },
 ];
 
 const fieldErrors = {};
@@ -207,8 +219,22 @@ function defaultMotionMotorId() {
     ? data.motionMotors[0].id : DEFAULT_MOTION_MOTOR;
 }
 
-function boardSupply(board) {
-  return (board && (board.supply || ((board.pins || {}).supply))) || {};
+function printerLeveling(printer) {
+  return (printer && printer.leveling) || 'quad_gantry_level';
+}
+
+const LEVELING_LABELS = {
+  quad_gantry_level: 'Quad gantry level (flying gantry, 4 Z motors)',
+  z_tilt: 'Z tilt (fixed gantry, moving bed, 2-4 Z motors)',
+};
+
+function boardSupply(board, variantId) {
+  const variant = ((board && board.variants) || [])
+    .find((v) => v.id === variantId) || ((board && board.variants) || [])[0] || {};
+  return {
+    ...((board && (board.supply || ((board.pins || {}).supply))) || {}),
+    ...((variant.override || {}).supply || {}),
+  };
 }
 
 function boardDriver(board, variantId) {
@@ -219,7 +245,7 @@ function boardDriver(board, variantId) {
 
 function boardCanNative(board) {
   const pins = (board && board.pins) || {};
-  return Boolean((board.can && board.can.native) || (pins.can && pins.can.native));
+  return (board.can && board.can.native) === true || (pins.can && pins.can.native) === true;
 }
 
 const HV_DRIVER_TYPES = ['tmc5160', 'tmc2160'];
@@ -232,7 +258,7 @@ function hvDriversReady(driver) {
 }
 
 const state = {
-  printer: '', revision: '', bed: '300', z_motors: '4',
+  printer: '', revision: '', bed: '300', z_motors: '4', xy_drive: 'ab',
   custom_bed_size: '',
   build_x: '', build_y: '', build_z: '',
   frame_outer_x: '', frame_outer_y: '', frame_outer_z: '',
@@ -244,6 +270,11 @@ const state = {
   probe: 'inductive', probe_pin: '', probe_control_pin: '',
   probe_x_offset: '', probe_y_offset: '',
   xy_homing: 'endstop', z_homing: 'probe',
+  leveling: '', bed_mesh: 'on',
+  gantry_corners: '', z_positions: '', level_points: '',
+  z_rotation_distance: '', z_gear_ratio: '',
+  max_velocity: '', max_accel: '', max_z_velocity: '', max_z_accel: '',
+  square_corner_velocity: '',
   xy_diag_x: '', xy_diag_y: '',
   z_endstop_position: 'center', z_endstop_x: '', z_endstop_y: '',
   motor_x: DEFAULT_MOTION_MOTOR, motor_y: DEFAULT_MOTION_MOTOR, motor_z: DEFAULT_MOTION_MOTOR,
@@ -346,6 +377,13 @@ function sanitizeState() {
   if (!beds.includes(String(state.bed)) && state.bed !== 'custom') {
     state.bed = beds[0] || '300';
   }
+  const driveOptions = ((printer.xy_drives || [{ id: 'ab' }])).map((entry) => entry.id);
+  if (!driveOptions.includes(state.xy_drive)) {
+    state.xy_drive = driveOptions[0] || 'ab';
+  }
+  const validLeveling = printerLeveling(printer);
+  if (state.leveling !== validLeveling) state.leveling = validLeveling;
+  if (!['on', 'off'].includes(state.bed_mesh)) state.bed_mesh = 'on';
   const zOptions = (printer.z_motor_options || [printer.z_motors]).map(String);
   if (!zOptions.includes(String(state.z_motors))) {
     state.z_motors = zOptions[0] || '4';
@@ -400,6 +438,10 @@ function sanitizeState() {
     state.bed_thermistor = '';
   }
   if (!['24', '48'].includes(state.psu_voltage)) state.psu_voltage = '24';
+  { const board = currentBoard();
+    const supply = boardSupply(board, state.variant);
+    const hvReady = hvDriversReady(boardDriver(board, state.variant));
+    if (state.psu_voltage === '48' && !(supply.driver_hv && hvReady)) state.psu_voltage = '24'; }
   if (!['yes', 'no'].includes(state.starters)) state.starters = 'yes';
   if (!state.output_name) state.output_name = 'configuration';
   for (const key of ['custom_bed_size', 'build_x', 'build_y', 'build_z',
@@ -409,6 +451,9 @@ function sanitizeState() {
     'frame_extrusion_width', 'frame_margin', 'probe_pin', 'probe_control_pin',
     'probe_x_offset', 'probe_y_offset', 'xy_diag_x', 'xy_diag_y',
     'z_endstop_x', 'z_endstop_y', 'bed_soak', 'chamber_temp',
+    'gantry_corners', 'z_positions', 'level_points', 'z_rotation_distance',
+    'z_gear_ratio', 'max_velocity', 'max_accel', 'max_z_velocity',
+    'max_z_accel', 'square_corner_velocity',
     'rated_x', 'rated_y', 'rated_z', 'bed_watts']) {
     if (typeof state[key] !== 'string') state[key] = '';
   }
@@ -504,6 +549,8 @@ function renderMachine() {
     .concat([['custom', 'Custom size']]);
   const zOptions = (printer.z_motor_options || [printer.z_motors])
     .map((z) => [String(z), `${z} Z motors`]);
+  const driveOptions = (printer.xy_drives || [{ id: 'ab', label: 'AB motors (2 XY drivers)' }])
+    .map((entry) => [entry.id, entry.label || entry.id]);
   const motorOptions = (data.motionMotors || []).map((m) => [m.id, m.name])
     .concat([['custom', 'Custom - enter the rated current from the label']]);
   const motors = ['x', 'y', 'z'].map((axis) => select(
@@ -582,13 +629,19 @@ function renderMachine() {
         `${printer.name}: ${printer.kinematics} kinematics, ${printer.leveling}.`)}
       ${select('revision', 'Revision', revisionOptions, state.revision,
         revision.notes || 'Board revision for this printer family.')}
+      ${select('xy_drive', 'XY motor drive', driveOptions, state.xy_drive,
+        state.xy_drive === 'awd'
+          ? 'AWD uses four XY motors with generic_cartesian kinematics; on an eight-driver board the second X and Y motors use the E sockets.'
+          : 'AB uses two XY drivers (one X and one Y motor).')}
       ${select('bed', 'How big is the bed?', bedOptions, state.bed, 'Presets 250, 300 or 350 mm, or custom for any other millimetre size.')}
       ${state.bed === 'custom'
         ? text('custom_bed_size', 'Bed size in mm', state.custom_bed_size,
           'Custom bed side length; leveling geometry is derived from the bed and build dimensions.')
         : ''}
       ${select('z_motors', 'Z motor count', zOptions, state.z_motors,
-        'YUDX printers use four Z motors with QUAD_GANTRY_LEVEL.')}
+        printerLeveling(printer) === 'quad_gantry_level'
+          ? 'The flying-gantry CoreXY uses four Z motors with QUAD_GANTRY_LEVEL.'
+          : 'The fixed-gantry Monolith bed can use 2, 3 or 4 Z motors with Z_TILT_ADJUST.')}
       <h3>X, Y and Z motors</h3>
       <p class="hint">Pick the motor on each axis, or enter its rated current from the label. The generator warns when the board's run_current is above the motor's rating; it never changes run_current itself.</p>
       ${motors}
@@ -607,9 +660,12 @@ function renderMachine() {
       state.bed = beds[0] || '300';
     }
     const zs = (next.z_motor_options || [next.z_motors]).map(String);
-    if (!zs.includes(String(state.z_motors))) state.z_motors = zs[0] || '4';
+    state.z_motors = String(next.z_motors || zs[0] || '4');
+    const drives = (next.xy_drives || [{ id: 'ab' }]).map((entry) => entry.id);
+    if (!drives.includes(state.xy_drive)) state.xy_drive = drives[0] || 'ab';
+    state.leveling = printerLeveling(next);
   });
-  ['revision', 'bed', 'z_motors'].forEach((key) => bind(key, key));
+  ['revision', 'bed', 'z_motors', 'xy_drive'].forEach((key) => bind(key, key));
   if (state.bed === 'custom') {
     bindNumeric('custom_bed_size', 'custom_bed_size');
     applyFieldError('custom_bed_size');
@@ -649,37 +705,52 @@ function renderBoard() {
   const board = currentBoard();
   const variants = (board.variants || []).map((v) => [v.id, v.label || v.id]);
   const firmwareOptions = (board.firmware_options || []).map((f) => [f.id, f.label || f.id]);
+  const variant = (board.variants || []).find((v) => v.id === state.variant)
+    || (board.variants || [])[0] || {};
+  const defaultFirmwareId = variant.firmware || ((board.firmware_options || [])[0] || {}).id || '';
   const selectedFirmware = (board.firmware_options || [])
-    .find((f) => f.id === state.firmware)
+    .find((f) => f.id === (state.firmware || defaultFirmwareId))
     || (board.firmware_options || [])[0] || {};
-  const supply = boardSupply(board);
+  const supply = boardSupply(board, state.variant);
   const hvReady = hvDriversReady(boardDriver(board, state.variant));
   const supplyField = supply.driver_hv && hvReady
     ? select('psu_voltage', 'Motor supply voltage', [
       ['24', '24 V - one supply for everything'],
       ['48', '48 V drivers'],
-    ], state.psu_voltage)
+    ], state.psu_voltage,
+    typeof supply.driver_hv === 'string' ? supply.driver_hv : '')
     : `<p class="hint">Motor supply: 24 V. ${supply.driver_hv
       ? 'This board has a high-voltage driver input, but no HV driver map is recorded yet.'
       : 'This board records no high-voltage driver input.'}</p>`;
-  const advanced = `
-    ${select('variant', 'Board version', [['', 'Default (first)']].concat(variants), state.variant)}
-    ${select('firmware', 'Firmware option', [['', 'Variant default']].concat(firmwareOptions), state.firmware,
-      selectedFirmware.note || '')}
-    ${supplyField}
+  const notes = `
     <p class="hint">Pin data confidence: ${board.confidence || 'unknown'}. Sources: ${(board.sources || []).join(', ') || 'none listed'}.</p>`;
   $('step').innerHTML = `
     <div class="card">
       <h2>2. Mainboard</h2>
       ${select('board', 'Which mainboard is in your printer?',
         data.boards.map((b) => [b.id, b.name]), state.board)}
-      ${state.advanced ? advanced : `<p class="hint">Using the standard firmware for this board. Turn on Advanced mode for board versions, firmware choices and supply notes.</p>`}
+      ${select('variant', 'Board version', [['', 'Default (first)']].concat(variants), state.variant,
+        variant.label ? `${variant.label}${variant.firmware ? ` - firmware ${variant.firmware}` : ''}` : 'Choose the board version or revision that matches the hardware.')}
+      ${select('firmware', 'Firmware option', [['', 'Variant default']].concat(firmwareOptions), state.firmware,
+        selectedFirmware.note || 'Match the MCU and crystal printed on your board.')}
+      ${supplyField}
+      ${notes}
     </div>`;
   bind('board', 'board', () => {
     state.variant = '';
     state.firmware = '';
+    state.psu_voltage = '24';
   });
-  bind('variant', 'variant');
+  bind('variant', 'variant', () => {
+    state.firmware = '';
+    const nextBoard = currentBoard();
+    const nextVariant = (nextBoard.variants || []).find((v) => v.id === state.variant)
+      || (nextBoard.variants || [])[0] || {};
+    if (nextVariant.firmware) state.firmware = nextVariant.firmware;
+    const nextSupply = boardSupply(nextBoard, state.variant);
+    const hvReadyNext = hvDriversReady(boardDriver(nextBoard, state.variant));
+    if (!(nextSupply.driver_hv && hvReadyNext)) state.psu_voltage = '24';
+  });
   bind('firmware', 'firmware');
   bind('psu_voltage', 'psu_voltage');
 }
@@ -722,9 +793,30 @@ function renderCarriage() {
 function renderProbe() {
   const probe = data.probes.find((p) => p.id === state.probe) || data.probes[0];
   const board = currentBoard();
+  const printer = currentPrinter();
+  const leveling = printerLeveling(printer);
+  const levelingOptions = [[leveling, LEVELING_LABELS[leveling] || leveling]];
   const probePinDefault = ((board.pins || {}).probe_pin) || '';
   const notes = (probe.notes || []).join(' ');
   const advanced = `
+    <h3>Leveling geometry and motion overrides</h3>
+    ${leveling === 'quad_gantry_level'
+      ? text('gantry_corners', 'Gantry corners (x,y;x,y)', state.gantry_corners,
+        'Two corner pairs; blank uses the derived geometry.')
+      : text('z_positions', `Z motor positions (${state.z_motors} pairs x,y;...)`, state.z_positions,
+        'One X,Y pair per Z motor; blank uses the derived geometry.')}
+    ${text('level_points', 'Probe points (x,y;x,y;...)', state.level_points,
+      'Blank uses the derived probe points.')}
+    ${text('z_rotation_distance', 'Z rotation distance (mm per turn)', state.z_rotation_distance,
+      'Blank uses the printer profile value.')}
+    ${text('z_gear_ratio', 'Z gear ratio (e.g. 80:16, or none)', state.z_gear_ratio,
+      'Blank uses the printer profile value.')}
+    ${text('max_velocity', 'Max velocity (mm/s)', state.max_velocity, 'Blank uses the printer profile value.')}
+    ${text('max_accel', 'Max accel (mm/s^2)', state.max_accel, 'Blank uses the printer profile value.')}
+    ${text('max_z_velocity', 'Max Z velocity (mm/s)', state.max_z_velocity, 'Blank uses the printer profile value.')}
+    ${text('max_z_accel', 'Max Z accel (mm/s^2)', state.max_z_accel, 'Blank uses the printer profile value.')}
+    ${text('square_corner_velocity', 'Square corner velocity (mm/s)', state.square_corner_velocity,
+      'Blank uses the printer profile value.')}
     <h3>Probe details</h3>
     ${text('probe_x_offset', 'Probe offset from nozzle, X (mm)', state.probe_x_offset,
       `Blank uses the ${probe.name} default (${probe.x_offset} mm).`)}
@@ -768,11 +860,31 @@ function renderProbe() {
   $('step').innerHTML = `
     <div class="card">
       <h2>4. Probe and homing</h2>
-      <p class="hint">This tells the printer how to find the bed height.</p>
+      <p class="hint">This sets how the printer levels the bed, finds the bed height and homes.</p>
+      <h3>Bed leveling and mesh</h3>
+      ${select('leveling', 'Leveling method', levelingOptions, state.leveling || leveling,
+        leveling === 'quad_gantry_level'
+          ? 'The flying-gantry CoreXY levels the gantry with QUAD_GANTRY_LEVEL.'
+          : 'The fixed-gantry Monolith bed levels with Z_TILT_ADJUST.')}
+      ${select('bed_mesh', 'Bed mesh', [
+        ['on', 'On - add [bed_mesh] and BED_MESH_CALIBRATE'],
+        ['off', 'Off - no bed mesh'],
+      ], state.bed_mesh, state.bed_mesh === 'off'
+        ? 'No [bed_mesh] section and no BED_MESH_CALIBRATE in PRINT_START.'
+        : 'Adds [bed_mesh] to essential_macros.cfg and BED_MESH_CALIBRATE in PRINT_START when a Z probe is fitted.')}
       ${select('probe', 'What do you use to find the bed?',
         (data.probes || []).map((p) => [p.id, p.name]), state.probe, notes)}
-      ${state.advanced ? advanced : '<p class="hint">Standard settings are used. Turn on Advanced mode for offsets, pins, homing choices, start macros and the download name.</p>'}
+      ${state.advanced ? advanced : '<p class="hint">Standard settings are used. Turn on Advanced mode for geometry and motion overrides, offsets, pins, homing choices, start macros and the download name.</p>'}
     </div>`;
+  bind('leveling', 'leveling');
+  bind('bed_mesh', 'bed_mesh');
+  ['gantry_corners', 'z_positions', 'level_points', 'z_gear_ratio'].forEach((key) => {
+    if ($(key)) bindText(key, key);
+  });
+  ['z_rotation_distance', 'max_velocity', 'max_accel', 'max_z_velocity',
+    'max_z_accel', 'square_corner_velocity'].forEach((key) => {
+    if ($(key)) { bindNumeric(key, key); applyFieldError(key); }
+  });
   bind('probe', 'probe', () => {
     if ($('probe').value === 'sensorless') {
       state.xy_homing = 'sensorless';
@@ -801,7 +913,7 @@ function renderProbe() {
 
 function resolvedPsuVoltage() {
   const board = currentBoard();
-  const supply = boardSupply(board);
+  const supply = boardSupply(board, state.variant);
   const hvReady = hvDriversReady(boardDriver(board, state.variant));
   return supply.driver_hv && hvReady ? state.psu_voltage : '24';
 }
@@ -836,6 +948,22 @@ function frameSummary() {
   return parts.join(' - ');
 }
 
+function geometrySummary() {
+  const parts = [];
+  const add = (label, value) => { if (value) parts.push(`${label} ${value}`); };
+  add('corners', state.gantry_corners);
+  add('Z positions', state.z_positions);
+  add('points', state.level_points);
+  add('Z rotation', state.z_rotation_distance);
+  add('Z gear', state.z_gear_ratio);
+  add('max velocity', state.max_velocity);
+  add('max accel', state.max_accel);
+  add('max Z velocity', state.max_z_velocity);
+  add('max Z accel', state.max_z_accel);
+  add('corner velocity', state.square_corner_velocity);
+  return parts.join(' - ');
+}
+
 function renderReview() {
   const printer = currentPrinter();
   const revision = currentRevision(printer);
@@ -849,10 +977,14 @@ function renderReview() {
   const canon = (data.canAdapters || []).find((a) => a.id === state.can_adapter) || {};
   const rows = Object.entries({
     'Printer': `${printer.name} (${revision.label || revision.id || 'default'})`,
-    'Kinematics': printer.kinematics,
+    'Kinematics': state.xy_drive === 'awd' ? 'generic_cartesian (AWD)' : printer.kinematics,
+    'XY drive': state.xy_drive === 'awd' ? 'AWD (4 motors)' : 'AB (2 motors)',
     'Bed': state.bed === 'custom'
       ? `${state.custom_bed_size || '?'} mm (custom)` : `${state.bed} mm`,
     'Z motors': String(state.z_motors),
+    'Leveling': state.leveling || printerLeveling(printer),
+    'Bed mesh': state.bed_mesh === 'off' ? 'Off' : 'On',
+    ...(geometrySummary() ? { 'Geometry/motion overrides': geometrySummary() } : {}),
     'Build area': [state.build_x, state.build_y, state.build_z].filter(Boolean).join(' x ') || 'printer presets',
     ...(frameSummary() ? { 'Frame fit': frameSummary() } : {}),
     ...(motionMotorSummary() ? { 'Motors': motionMotorSummary() } : {}),
@@ -924,9 +1056,22 @@ function buildArgs() {
     if (value !== '' && value !== null && value !== undefined) args.push(flag, String(value));
   };
   add('--revision', state.revision);
+  if (state.xy_drive && state.xy_drive !== 'ab') args.push('--xy-drive', state.xy_drive);
   if (String(state.z_motors) !== String(printer.z_motors)) {
     args.push('--z-motors', String(state.z_motors));
   }
+  add('--leveling', state.leveling || printerLeveling(printer));
+  if (state.bed_mesh === 'off') args.push('--bed-mesh', 'off');
+  add('--gantry-corners', state.gantry_corners);
+  add('--z-positions', state.z_positions);
+  add('--level-points', state.level_points);
+  add('--z-rotation-distance', state.z_rotation_distance);
+  add('--z-gear-ratio', state.z_gear_ratio);
+  add('--max-velocity', state.max_velocity);
+  add('--max-accel', state.max_accel);
+  add('--max-z-velocity', state.max_z_velocity);
+  add('--max-z-accel', state.max_z_accel);
+  add('--square-corner-velocity', state.square_corner_velocity);
   add('--build-x', state.build_x);
   add('--build-y', state.build_y);
   add('--build-z', state.build_z);
@@ -1087,13 +1232,14 @@ rc = generate.main(list(argv))
 // open the step that owns the choice instead of dumping the raw generator line.
 const reasonSteps = {
   'unknown-printer': 0, 'unknown-revision': 0, 'unknown-bed': 0,
-  'z-motor-option': 0,
+  'z-motor-option': 0, 'xy-drive': 0,
   'motion-motor': 0, 'bed-power': 0, 'mains': 0, 'unknown-thermistor': 0,
   'unknown-board': 1, 'unknown-variant': 1, 'unknown-firmware': 1,
-  'psu-voltage': 1, 'z-drivers': 1,
+  'psu-voltage': 1, 'z-drivers': 1, 'awd-slots': 1,
   'carriage': 2, 'toolhead-connection': 2, 'can-adapter': 2,
   'can-adapter-connection': 2, 'connection-without-toolhead': 2,
-  'unknown-probe': 3, 'homing': 3, 'z-endstop': 3,
+  'unknown-probe': 3, 'homing': 3, 'z-endstop': 3, 'leveling': 3,
+  'geometry': 3, 'awd-endstops': 3,
 };
 
 const reasonHints = {
@@ -1104,7 +1250,12 @@ const reasonHints = {
   'unknown-variant': 'Pick a board version from the catalog.',
   'unknown-firmware': 'Pick a firmware option this board supports.',
   'z-motor-option': 'This printer does not offer the requested number of Z motors.',
+  'xy-drive': 'This printer offers AB or AWD XY motors.',
   'z-drivers': 'This mainboard has fewer Z drivers than the printer needs.',
+  'awd-slots': 'AWD needs four XY driver slots (X, Y, X1 and Y1); pick a board with those sockets.',
+  'awd-endstops': 'AWD needs wired X and Y endstops; sensorless homing is not available for AWD.',
+  'leveling': 'The flying-gantry CoreXY uses QUAD_GANTRY_LEVEL and the fixed-gantry Monolith uses Z_TILT_ADJUST.',
+  'geometry': 'Check the leveling geometry override format and count for this printer.',
   'carriage': 'Carriage must be direct wiring or Fly Tool-Lite CAN.',
   'toolhead-connection': 'Tool-Lite is a CAN carriage board; use the CAN data link.',
   'can-adapter': 'This mainboard has no native CAN bus; pick a USB-to-CAN adapter.',

@@ -140,6 +140,84 @@ def _stepper_section(
     return "\n".join(lines) + "\n"
 
 
+# AWD uses Klipper's generic Cartesian kinematics: carriages hold the endstops
+# and travel limits, and each of the four XY motors is a stepper that drives one
+# or both carriages. See Config_Reference "Generic Cartesian Kinematics".
+
+
+def _awd_carriage_sections(
+    sel: Selection, defaults: dict, geometry: dict, virtual_probe: bool,
+    zero_homing_retract: bool,
+) -> list[str]:
+    pins = sel.pins
+    x_limit = geometry.get("x_max", geometry["xy_max"])
+    y_limit = geometry.get("y_max", geometry["xy_max"])
+    out: list[str] = []
+    for axis, role, limit in (("x", "x", x_limit), ("y", "y", y_limit)):
+        pinset = pins[role]
+        out.extend([
+            f"[carriage carriage_{axis}]",
+            f"axis: {axis}",
+            f"endstop_pin: {pinset['endstop_pin']}",
+            "position_min: 0",
+            f"position_endstop: {limit}",
+            f"position_max: {limit}",
+            f"homing_speed: {defaults['xy_homing_speed']}",
+            f"homing_retract_dist: {defaults['homing_retract_dist']}",
+            f"homing_positive_dir: {defaults['homing_positive_dir']}",
+            "",
+        ])
+    z_lines = ["[carriage carriage_z]", "axis: z"]
+    if virtual_probe:
+        z_lines.append("endstop_pin: probe:z_virtual_endstop")
+        if zero_homing_retract:
+            z_lines.append("homing_retract_dist: 0")
+    else:
+        z_lines.append(f"endstop_pin: {pins['z0']['endstop_pin']}")
+        z_lines.append(f"position_endstop: {defaults['z_endstop_position']}")
+        z_lines.append(f"homing_retract_dist: {defaults['z_homing_retract_dist']}")
+    if virtual_probe and not zero_homing_retract:
+        z_lines.append(f"homing_retract_dist: {defaults['z_homing_retract_dist']}")
+    z_lines.extend([
+        f"position_max: {geometry['z_max']}",
+        f"position_min: {defaults['z_position_min']}",
+        f"homing_speed: {defaults['z_homing_speed']}",
+        f"second_homing_speed: {defaults['z_second_homing_speed']}",
+        "",
+    ])
+    out.extend(z_lines)
+    return out
+
+
+def _awd_stepper(
+    name: str, pins: dict, carriages: str, defaults: dict,
+    z: bool = False, full_steps: str = "200",
+) -> list[str]:
+    lines = [f"[stepper {name}]", f"carriages: {carriages}"]
+    for key in ("step_pin", "dir_pin", "enable_pin"):
+        lines.append(f"{key}: {pins[key]}")
+    lines.append(f"microsteps: {defaults['microsteps']}")
+    if str(full_steps) != "200":
+        lines.append(f"full_steps_per_rotation: {full_steps}")
+    if z:
+        lines.append(f"rotation_distance: {defaults['z_rotation_distance']}")
+        if defaults.get("z_gear_ratio"):
+            lines.append(f"gear_ratio: {defaults['z_gear_ratio']}")
+    else:
+        lines.append(f"rotation_distance: {defaults['xy_rotation_distance']}")
+    lines.append("")
+    return lines
+
+
+def _awd_driver_section(stepper: str, role: str, pins: dict, driver: dict) -> str:
+    """TMC section for a generic-kinematics stepper, named for that stepper."""
+    rendered = _driver_section(role, pins, driver)
+    rows = rendered.splitlines(True)
+    header, rest = rows[0], rows[1:]
+    driver_type = header[1:].split(" ")[0]
+    return f"[{driver_type} stepper {stepper}]" + "\n" + "".join(rest)
+
+
 def render_printer_cfg(selection: Selection, generated_on: str | None = None) -> str:
     sel = selection
     defaults = sel.defaults
@@ -154,18 +232,29 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     no_probe = probe_id in ("none", "sensorless")
     virtual_probe = sel.z_homing == "probe"
     zero_homing_retract = probe_id in ("cartographer", "beacon")
+    awd = sel.xy_drive == "awd"
+    leveling = sel.leveling_method
 
     mesh_bounds, mesh_points = _mesh_layout(sel)
+    if not sel.bed_mesh:
+        mesh_bounds, mesh_points = None, 0
 
     warnings = []
+    if awd:
+        warnings.append(
+            "AWD uses kinematics: generic_cartesian with carriage and stepper sections; it "
+            "needs a Klipper version that supports generic Cartesian kinematics. Both "
+            "motors on a belt must drive the same carriage in the same direction, so check "
+            "belt paths and motor direction before homing."
+        )
     if sel.board["confidence"] != "verified":
         warnings.append(
             f"BOARD DATA IS {sel.board['confidence'].upper()}: {sel.board['name']} "
             "has no official upstream template. Verify every pin on hardware."
         )
-    if sel.printer["leveling"] == "z_tilt":
+    if leveling == "z_tilt":
         warnings.append(
-            "Monolith Z rotation_distance defaults to 40 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
+            "Monolith (moving bed) Z rotation_distance defaults to 8 (TR8x8). Use 4 for TR8x4 or 2 for TR8x2."
         )
     if sel.board["id"] == "octopus_pro_v1_0":
         warnings.append(
@@ -198,11 +287,14 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     if probe_id == "sensorless":
         warnings.append("Sensorless homing requires real diag pins and SGTHRS tuning before use.")
     if mesh_bounds is None:
-        warnings.append(
-            "Bed mesh omitted: no Z probe is fitted."
-            if no_probe
-            else "Bed mesh omitted: probe offsets leave no usable mesh area inside the bed."
-        )
+        if not sel.bed_mesh:
+            warnings.append("Bed mesh omitted: bed mesh is disabled.")
+        else:
+            warnings.append(
+                "Bed mesh omitted: no Z probe is fitted."
+                if no_probe
+                else "Bed mesh omitted: probe offsets leave no usable mesh area inside the bed."
+            )
     if sel.xy_homing == "sensorless":
         if "REPLACE_WITH" in sel.xy_diag_x or "REPLACE_WITH" in sel.xy_diag_y:
             warnings.append(
@@ -225,7 +317,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         f"# Generated: {generated_on} by config gen",
         f"# Machine: {sel.name}",
         f"# Bed: {sel.bed}mm | Build area: {sel.build_x} x {sel.build_y} x {sel.build_z} mm",
-        f"# Leveling: {sel.printer['leveling']} | Z motors: {sel.z_motors}",
+        f"# Leveling: {leveling} | Z motors: {sel.z_motors} | XY drive: {sel.xy_drive.upper()}",
+        f"# Bed mesh: {'on' if sel.bed_mesh else 'off'}",
         f"# Homing: XY={sel.xy_homing} | Z={sel.z_homing} via {probe_cfg.get('name', 'probe')}",
         f"# Mainboard: {sel.board['name']} / {sel.variant['label']}",
         f"# Firmware: {sel.firmware['label']}",
@@ -266,7 +359,7 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     out.extend([
         "",
         "[printer]",
-        f"kinematics: {sel.kinematics}",
+        f"kinematics: {'generic_cartesian' if awd else sel.kinematics}",
         f"max_velocity: {defaults['max_velocity']}",
         f"max_accel: {defaults['max_accel']}",
         f"max_z_velocity: {defaults['max_z_velocity']}",
@@ -275,29 +368,63 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         "",
     ])
 
-    # Stepper sections: X, Y, Z motors (no extruder in machine-only mode)
+    # Stepper and driver sections: X, Y, Z motors (no extruder in machine-only mode)
     motors = sel.motion_motors or {}
-    for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
-        axis = "z" if name.startswith("z") else name
-        full_steps = (motors.get(axis) or {}).get("full_steps_per_rotation", "200")
-        out.append(
-            _stepper_section(
-                name, pins[name], defaults, geometry, sel.printer["leveling"],
-                virtual_endstop=virtual_probe and name == "z0",
-                zero_homing_retract=zero_homing_retract and name == "z0",
-                full_steps=full_steps,
-            )
+    if awd:
+        out.extend(
+            _awd_carriage_sections(sel, defaults, geometry, virtual_probe, zero_homing_retract)
         )
-
-    # Driver sections for X, Y, Z motors
-    for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
-        out.append(
-            _driver_section(
-                name, pins[name], driver,
-                sensorless=sel.xy_homing == "sensorless" and name in ("x", "y"),
-                diag_pin=sel.xy_diag_x if name == "x" else sel.xy_diag_y,
+        awd_steppers = [
+            ("a0", "x", "carriage_x-carriage_y"),
+            ("a1", "x1", "carriage_x-carriage_y"),
+            ("b0", "y", "carriage_x+carriage_y"),
+            ("b1", "y1", "carriage_x+carriage_y"),
+        ]
+        for stepper, role_name, carriages in awd_steppers:
+            axis = "x" if role_name.startswith("x") else "y"
+            full_steps = (motors.get(axis) or {}).get("full_steps_per_rotation", "200")
+            out.extend(
+                _awd_stepper(
+                    stepper, pins[role_name], carriages, defaults, full_steps=full_steps
+                )
             )
-        )
+        z_full_steps = (motors.get("z") or {}).get("full_steps_per_rotation", "200")
+        for index in range(sel.z_motors):
+            stepper = "z" if index == 0 else f"z{index}"
+            out.extend(
+                _awd_stepper(
+                    stepper, pins[f"z{index}"], "carriage_z", defaults, z=True,
+                    full_steps=z_full_steps,
+                )
+            )
+        awd_drivers = [("a0", "x"), ("a1", "x1"), ("b0", "y"), ("b1", "y1")] + [
+            ("z" if index == 0 else f"z{index}", f"z{index}")
+            for index in range(sel.z_motors)
+        ]
+        for stepper, role_name in awd_drivers:
+            out.append(
+                _awd_driver_section(stepper, role_name, pins[role_name], driver)
+            )
+    else:
+        for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
+            axis = "z" if name.startswith("z") else name
+            full_steps = (motors.get(axis) or {}).get("full_steps_per_rotation", "200")
+            out.append(
+                _stepper_section(
+                    name, pins[name], defaults, geometry, leveling,
+                    virtual_endstop=virtual_probe and name == "z0",
+                    zero_homing_retract=zero_homing_retract and name == "z0",
+                    full_steps=full_steps,
+                )
+            )
+        for name in ["x", "y"] + [f"z{i}" for i in range(sel.z_motors)]:
+            out.append(
+                _driver_section(
+                    name, pins[name], driver,
+                    sensorless=sel.xy_homing == "sensorless" and name in ("x", "y"),
+                    diag_pin=sel.xy_diag_x if name == "x" else sel.xy_diag_y,
+                )
+            )
 
     # Heater bed
     out.extend([
@@ -395,8 +522,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     out.extend(["[idle_timeout]", "timeout: 1800", ""])
 
     # Leveling
-    if sel.printer["leveling"] == "quad_gantry_level":
-        out.extend([
+    if leveling == "quad_gantry_level":
+        qgl_lines = [
             "[quad_gantry_level]",
             "gantry_corners:",
             _lines(geometry["gantry_corners"]),
@@ -406,9 +533,11 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             f"horizontal_move_z: {defaults['qgl_horizontal_move_z']}",
             f"retries: {defaults['qgl_retries']}",
             f"retry_tolerance: {defaults['qgl_retry_tolerance']}",
-            f"max_adjust: {defaults['qgl_max_adjust']}",
-            "",
-        ])
+        ]
+        if defaults.get("qgl_max_adjust"):
+            qgl_lines.append(f"max_adjust: {defaults['qgl_max_adjust']}")
+        qgl_lines.append("")
+        out.extend(qgl_lines)
         level_command = "QUAD_GANTRY_LEVEL"
     else:
         out.extend([
@@ -539,7 +668,7 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
     no_probe = probe_id in ("none", "sensorless")
     level_command = (
         "QUAD_GANTRY_LEVEL"
-        if sel.printer["leveling"] == "quad_gantry_level"
+        if sel.leveling_method == "quad_gantry_level"
         else "Z_TILT_ADJUST"
     )
     home_command = "HOME_SEQ" if sel.xy_homing == "sensorless" else "G28"
@@ -565,7 +694,7 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
         f"    {home_command}",
         f"    {level_command}",
         "    G28 Z0",
-        *(["    BED_MESH_CALIBRATE"] if mesh_bounds else []),
+        *(["    BED_MESH_CALIBRATE"] if mesh_bounds and sel.bed_mesh else []),
         f"    G0 X{park_x} Y{park_y} Z20 F6000",
         "    M109 S{EXTRUDER}",
         "    # Add your slicer purge/prime line here.",
@@ -585,7 +714,7 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
         "    M84",
         "",
     ]
-    if mesh_bounds:
+    if mesh_bounds and sel.bed_mesh:
         out.extend([
             "[bed_mesh]",
             f"mesh_min: {mesh_bounds[0]:g},{mesh_bounds[2]:g}",
@@ -597,12 +726,13 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
             "",
         ])
     else:
-        out.extend([
-            "# [bed_mesh] omitted: no Z probe is fitted."
-            if no_probe
-            else "# [bed_mesh] omitted: probe offsets leave no usable mesh area.",
-            "",
-        ])
+        if not sel.bed_mesh:
+            omitted = "# [bed_mesh] omitted: bed mesh is disabled."
+        elif no_probe:
+            omitted = "# [bed_mesh] omitted: no Z probe is fitted."
+        else:
+            omitted = "# [bed_mesh] omitted: probe offsets leave no usable mesh area."
+        out.extend([omitted, ""])
     out.extend([
         "[input_shaper]",
         "# Add input shaper settings here after measuring resonances.",
@@ -633,6 +763,8 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
         f"Generated: {generated_on} by config gen",
         f"Machine: {sel.name}",
         f"Board: {board['name']} / {sel.variant['label']}",
+        f"XY drive: {sel.xy_drive.upper()} | Leveling: {sel.leveling_method} | Z motors: {sel.z_motors}",
+        f"Bed mesh: {'on' if sel.bed_mesh else 'off'}",
         f"MCU: {firmware['mcu']}",
         f"Bootloader: {firmware['bootloader']}",
         f"Clock: {firmware['clock']}",
@@ -677,9 +809,14 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
         "### Per-axis run current",
     ])
 
-    for role in ("x", "y", "z0", "z1", "z2", "z3"):
+    roles = ["x", "y"]
+    if sel.xy_drive == "awd":
+        roles += ["x1", "y1"]
+    roles += [f"z{index}" for index in range(sel.z_motors)]
+    for role in roles:
         if role in pins:
-            rc = run_current.get(role, run_current.get("xy", "0.8"))
+            key = "xy" if role in ("x", "y", "x1", "y1") else "z"
+            rc = run_current.get(role, run_current.get(key, "0.8"))
             out.append(f"- {role.upper()}: {rc} A")
 
     out.extend([
@@ -819,7 +956,7 @@ def render_verify_md(selection: Selection, generated_on: str | None = None) -> s
         "",
     ]
 
-    if not no_probe:
+    if not no_probe and sel.bed_mesh:
         out.extend([
             "## Bed mesh calibration",
             "",
@@ -877,6 +1014,7 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         f"Generated: {generated_on} by config gen",
         f"Machine: {sel.name}",
         f"Mainboard: {board['name']} / {sel.variant['label']}",
+        f"XY drive: {sel.xy_drive.upper()} | Leveling: {sel.leveling_method} | Z motors: {sel.z_motors}",
         f"Carriage: {sel.carriage.replace('-', ' ').title()}",
         *(
             [f"Connection: CAN bus, adapter: {sel.can_adapter['manufacturer']} "
@@ -906,6 +1044,15 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
     out.append(f"| Y enable | {y.get('enable_pin', 'N/A')} | [stepper_y] |")
     out.append(f"| Y endstop | {y.get('endstop_pin', 'N/A')} | [stepper_y] |")
     out.append(f"| Y driver | {y.get('driver_pin', 'N/A')} | [tmc... stepper_y] |")
+
+    # AWD second X and Y motors
+    if sel.xy_drive == "awd":
+        for label, role in (("X1 (AWD)", "x1"), ("Y1 (AWD)", "y1")):
+            extra = pins.get(role, {})
+            out.append(f"| {label} step | {extra.get('step_pin', 'N/A')} | [stepper {role}] |")
+            out.append(f"| {label} dir | {extra.get('dir_pin', 'N/A')} | [stepper {role}] |")
+            out.append(f"| {label} enable | {extra.get('enable_pin', 'N/A')} | [stepper {role}] |")
+            out.append(f"| {label} driver | {extra.get('driver_pin', 'N/A')} | [tmc... stepper {role}] |")
 
     # Z axes
     for i in range(sel.z_motors):

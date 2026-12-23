@@ -34,6 +34,77 @@ TMC_SUPPLY_LIMIT = {
 }
 HV_DRIVER_TYPES = {"tmc5160", "tmc2160"}
 
+
+def driver_roles(pins: dict[str, Any], xy_drive: str, z_motors: int) -> list[str]:
+    """Motor roles that use the mainboard's own driver sockets."""
+    roles = ["x", "y"]
+    if xy_drive == "awd":
+        roles += ["x1", "y1"]
+    roles += [f"z{index}" for index in range(z_motors)]
+    return roles
+
+
+def hv_driver_roles(driver: dict[str, Any], roles: list[str]) -> list[str]:
+    """Roles whose configured driver is rated for a 48 V supply."""
+    hv = driver.get("hv") or {}
+    if hv.get("type") in HV_DRIVER_TYPES:
+        covered = hv.get("roles")
+        return [role for role in roles if covered is None or role in covered]
+    per_motor = driver.get("per_motor") or {}
+    return [
+        role
+        for role in roles
+        if (per_motor.get(role) or {}).get("type", driver["type"]) in HV_DRIVER_TYPES
+    ]
+
+
+def hv_driver_config(
+    driver: dict[str, Any], hv_roles: list[str]
+) -> dict[str, Any] | None:
+    """The driver data a 48 V build uses: ``driver.hv`` overrides on its roles."""
+    hv = driver.get("hv") or {}
+    if not hv or not hv_roles:
+        return None
+    if hv.get("roles") is None:
+        # Every socket takes the HV driver, so the base type changes too.
+        merged = dict(driver)
+        merged.update({"type": hv["type"], "mode": hv["mode"]})
+        if hv.get("spi_bus"):
+            merged["spi_bus"] = hv["spi_bus"]
+        if hv.get("spi"):
+            merged["spi"] = hv["spi"]
+        if hv.get("sense_resistor"):
+            merged["sense_resistor"] = {"default": hv["sense_resistor"]}
+        return merged
+    merged = dict(driver)
+    per_motor = dict(driver.get("per_motor") or {})
+    for role in hv_roles:
+        entry = {
+            key: value for key, value in hv.items() if key not in ("roles", "spi")
+        }
+        for key in ("run_current", "sense_resistor"):
+            value = entry.get(key)
+            if isinstance(value, dict):
+                resolved = value.get(role) or value.get("default")
+                if resolved is None:
+                    entry.pop(key)
+                else:
+                    entry[key] = resolved
+        per_motor[role] = entry
+    merged["per_motor"] = per_motor
+    if hv.get("spi"):
+        merged["spi"] = hv["spi"]
+    return merged
+
+
+def awd_needs_toolhead(board: dict) -> bool:
+    """True when AWD's second X and Y motors take the extruder's socket."""
+    pins = board["pins"]
+    e_step = (pins.get("e") or {}).get("step_pin")
+    return bool(e_step) and any(
+        (pins.get(role) or {}).get("step_pin") == e_step for role in ("x1", "y1")
+    )
+
 # Motion motors are NEMA 17/23 steppers.
 MOTION_RATED_CURRENT_MAX = 10.0
 DEFAULT_MOTION_MOTOR = "nema17_1_5"
@@ -263,6 +334,109 @@ def qgl_geometry(
     }
 
 
+def parse_pairs(value: str | list[str] | tuple[str, ...], label: str) -> list[str]:
+    """Parse ``"x,y;x,y"`` (or a list) into normalised coordinate pairs."""
+    if isinstance(value, str):
+        parts = [part for part in re.split(r"[;|]", value) if part.strip()]
+    else:
+        parts = list(value)
+    pairs: list[str] = []
+    for part in parts:
+        match = re.fullmatch(
+            r"\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*", str(part)
+        )
+        if not match:
+            raise ValueError(f"{label} must be coordinate pairs like 50,25;50,275")
+        pairs.append(_pair(float(match.group(1)), float(match.group(2))))
+    return pairs
+
+
+def z_tilt_geometry(
+    x: float, y: float, z: float,
+    probe_x: float | None = None, probe_y: float | None = None,
+) -> dict[str, Any]:
+    """Z-tilt geometry for a fixed-gantry Monolith with a moving bed."""
+    px = x if probe_x is None else min(x, probe_x)
+    py = y if probe_y is None else min(y, probe_y)
+    margin_x = min(30.0, px * 0.2)
+    left, right = margin_x, px - margin_x
+    mid_y = py - min(55.0, py * 0.3)
+    return {
+        "xy_max": f"{x:g}",
+        "x_max": f"{x:g}",
+        "y_max": f"{y:g}",
+        "z_max": f"{z:g}",
+        "z_positions": [
+            _pair(-66, 11),
+            _pair(x / 2, y + 52),
+            _pair(x + 66, 11),
+        ],
+        "points": [
+            _pair(left, 5),
+            _pair(px / 2, mid_y),
+            _pair(right, 5),
+        ],
+        "park": [f"{x / 2:g}", f"{y - 5:g}"],
+    }
+
+
+def derive_geometry(
+    leveling: str,
+    x: float, y: float, z: float,
+    probe_x: float | None = None, probe_y: float | None = None,
+) -> dict[str, Any]:
+    if leveling == "quad_gantry_level":
+        return qgl_geometry(x, y, z, probe_x, probe_y)
+    return z_tilt_geometry(x, y, z, probe_x, probe_y)
+
+
+def _adjust_z_geometry(
+    geometry: dict[str, Any], requested_z: int
+) -> tuple[dict[str, Any], list[str]]:
+    """Derive 2 or 4 Z motor positions and probe points from the 3-screw table."""
+    geometry = deepcopy(geometry)
+    warnings: list[str] = []
+    positions = geometry.get("z_positions") or []
+    points = geometry.get("points") or []
+    mid_y = float(geometry["y_max"]) / 2
+    if positions and points:
+        if requested_z == 2:
+            left_x = positions[0].split(",")[0].strip()
+            right_x = positions[-1].split(",")[0].strip()
+            geometry["z_positions"] = [f"{left_x},{mid_y:g}", f"{right_x},{mid_y:g}"]
+            left_point = points[0].split(",")[0].strip()
+            right_point = points[-1].split(",")[0].strip()
+            geometry["points"] = [f"{left_point},{mid_y:g}", f"{right_point},{mid_y:g}"]
+            warnings.append(
+                "2 Z motors sit centre-left and centre-right: Z_TILT_ADJUST corrects "
+                "left/right tilt only, so tram front/back by hand and verify the screw "
+                "and probe positions for your bed."
+            )
+        elif requested_z == 4 and len(positions) >= 2 and len(points) >= 2:
+            left_x = positions[0].split(",")[0].strip()
+            right_x = positions[-1].split(",")[0].strip()
+            ys = [float(entry.split(",")[1]) for entry in positions[:2]]
+            xs = [float(entry.split(",")[0]) for entry in points]
+            probe_ys = [float(entry.split(",")[1]) for entry in points]
+            front_y, back_y = min(ys), max(ys)
+            front_probe, back_probe = min(probe_ys), max(probe_ys)
+            left_probe, right_probe = min(xs), max(xs)
+            geometry["z_positions"] = [
+                f"{left_x},{front_y:g}", f"{right_x},{front_y:g}",
+                f"{left_x},{back_y:g}", f"{right_x},{back_y:g}",
+            ]
+            geometry["points"] = [
+                f"{left_probe:g},{front_probe:g}", f"{right_probe:g},{front_probe:g}",
+                f"{left_probe:g},{back_probe:g}", f"{right_probe:g},{back_probe:g}",
+            ]
+            warnings.append(
+                "4 Z motors are placed at the four corners, derived from the 3-screw "
+                "table: the Z positions and the four probe points need checking "
+                "against your bed before printing."
+            )
+    return geometry, warnings
+
+
 def _frame_fit(
     frame: dict[str, str],
     *,
@@ -454,6 +628,9 @@ class Selection:
     frame_margin: str = ""
     frame_fit: dict[str, Any] | None = None
     z_motor_count: int | None = None
+    xy_drive: str = "ab"
+    leveling: str = ""
+    bed_mesh: bool = True
     geometry_overrides: dict[str, list[str]] | None = None
     defaults_overrides: dict[str, str] | None = None
 
@@ -474,6 +651,11 @@ class Selection:
         return self.printer["kinematics"]
 
     @property
+    def leveling_method(self) -> str:
+        """Resolved bed leveling method: quad_gantry_level or z_tilt."""
+        return self.leveling or self.printer.get("leveling", "quad_gantry_level")
+
+    @property
     def name(self) -> str:
         return (
             f"{self.printer['name']} {self.revision['label']} "
@@ -490,6 +672,12 @@ class Selection:
             self.variant["id"],
             self.firmware["id"],
         ]
+        if self.xy_drive != "ab":
+            parts.append(self.xy_drive)
+        if self.z_motor_count and int(self.z_motor_count) != int(self.printer["z_motors"]):
+            parts.append(f"z{self.z_motor_count}")
+        if self.leveling and self.leveling != self.printer.get("leveling"):
+            parts.append(self.leveling)
         if self.custom_bed or self.build_overridden:
             parts.extend([f"x{self.build_x}", f"y{self.build_y}", f"z{self.build_z}"])
         return "-".join(str(p) for p in parts)
@@ -608,6 +796,19 @@ class Catalog:
         frame_gantry_y: str | None = None,
         frame_extrusion_width: str | None = None,
         frame_margin: str | None = None,
+        xy_drive: str | None = None,
+        leveling: str | None = None,
+        bed_mesh: bool = True,
+        gantry_corners: str | None = None,
+        z_positions: str | None = None,
+        level_points: str | None = None,
+        z_rotation_distance: str | None = None,
+        z_gear_ratio: str | None = None,
+        max_velocity: str | None = None,
+        max_accel: str | None = None,
+        max_z_velocity: str | None = None,
+        max_z_accel: str | None = None,
+        square_corner_velocity: str | None = None,
     ) -> Selection:
         bed = str(bed)
         if printer_id not in self.printers:
@@ -618,6 +819,51 @@ class Catalog:
                 details={"printer": printer_id},
             )
         printer = self.printers[printer_id]
+
+        drive_options = [entry["id"] for entry in printer.get("xy_drives", [{"id": "ab"}])]
+        resolved_drive = (xy_drive or drive_options[0]).strip().lower()
+        if resolved_drive not in drive_options:
+            offered = ", ".join(option.upper() for option in drive_options)
+            raise ConfigError(
+                f"{printer['name']} offers {offered} XY drive, not "
+                f"{resolved_drive.upper()}",
+                reason="xy-drive",
+                field="printer",
+                details={
+                    "printer": printer_id,
+                    "drive": resolved_drive,
+                    "allowed": drive_options,
+                },
+            )
+
+        allowed_leveling = [printer.get("leveling", "quad_gantry_level")]
+        resolved_leveling = (leveling or allowed_leveling[0]).strip().lower()
+        if resolved_leveling not in allowed_leveling:
+            raise ConfigError(
+                f"{printer['name']} uses {allowed_leveling[0]}, not {resolved_leveling}",
+                reason="leveling",
+                field="printer",
+                details={
+                    "printer": printer_id,
+                    "leveling": resolved_leveling,
+                    "allowed": allowed_leveling,
+                },
+            )
+
+        requested_z = int(printer["z_motors"]) if z_motors is None else int(z_motors)
+        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
+        if requested_z not in z_options:
+            raise ConfigError(
+                f"{printer['name']} supports {', '.join(str(v) for v in z_options)} "
+                f"Z motors, not {requested_z}",
+                reason="z-motor-option",
+                field="printer",
+                details={
+                    "printer": printer_id,
+                    "requested": requested_z,
+                    "allowed": z_options,
+                },
+            )
 
         if revision_id is None:
             revision = printer["revisions"][0]
@@ -681,18 +927,68 @@ class Catalog:
                 f"{max(1.0, float(geometry['y_max']) - 5):g}",
             ]
         if custom_bed or build_overridden:
-            geometry = qgl_geometry(
+            geometry = derive_geometry(
+                resolved_leveling,
                 float(geometry["x_max"]),
                 float(geometry["y_max"]),
                 float(geometry["z_max"]),
                 probe_x=float(bed),
                 probe_y=float(bed),
             )
+        if resolved_leveling == "z_tilt" and requested_z != int(printer["z_motors"]):
+            geometry, adjust_warnings = _adjust_z_geometry(geometry, requested_z)
+            build_warnings.extend(adjust_warnings)
         if xy_overridden and not custom_bed:
             build_warnings.append(
-                "QGL corners and probe points were derived from the custom build "
-                "dimensions; measure them on the frame before leveling."
+                "QGL/Z-tilt corners, points and Z positions were derived from the "
+                "custom build dimensions; measure them on the frame before leveling."
             )
+
+        geometry_overrides: dict[str, list[str]] = {}
+        try:
+            if gantry_corners:
+                if resolved_leveling != "quad_gantry_level":
+                    raise ConfigError(
+                        "--gantry-corners is only used with QGL printers",
+                        reason="geometry", field="printer",
+                    )
+                pairs = parse_pairs(gantry_corners, "--gantry-corners")
+                if len(pairs) != 2:
+                    raise ConfigError(
+                        "--gantry-corners needs exactly two X,Y pairs",
+                        reason="geometry", field="printer",
+                    )
+                geometry["gantry_corners"] = pairs
+                geometry_overrides["gantry_corners"] = pairs
+            if z_positions:
+                if resolved_leveling != "z_tilt":
+                    raise ConfigError(
+                        "--z-positions is only used with Z-tilt printers",
+                        reason="geometry", field="printer",
+                    )
+                pairs = parse_pairs(z_positions, "--z-positions")
+                if len(pairs) != requested_z:
+                    raise ConfigError(
+                        f"--z-positions needs {requested_z} X,Y pairs for "
+                        f"{requested_z} Z motors",
+                        reason="geometry", field="printer",
+                    )
+                geometry["z_positions"] = pairs
+                geometry_overrides["z_positions"] = pairs
+            if level_points:
+                pairs = parse_pairs(level_points, "--level-points")
+                expected = 4 if resolved_leveling == "quad_gantry_level" else requested_z
+                if len(pairs) != expected:
+                    raise ConfigError(
+                        f"--level-points needs {expected} X,Y pairs for this printer",
+                        reason="geometry", field="printer",
+                    )
+                geometry["points"] = pairs
+                geometry_overrides["points"] = pairs
+        except ConfigError:
+            raise
+        except ValueError as exc:
+            raise ConfigError(str(exc), reason="geometry", field="printer") from exc
 
         if board_id not in self.boards:
             raise ConfigError(
@@ -716,37 +1012,30 @@ class Catalog:
                 )
             variant = variants[variant_id]
 
-        if firmware_id is None:
-            firmware = board["firmware_options"][0]
-        else:
-            firmwares = {f["id"]: f for f in board["firmware_options"]}
-            if firmware_id not in firmwares:
-                raise ConfigError(
-                    f"unknown firmware {firmware_id!r} for board {board_id!r}",
-                    reason="unknown-firmware",
-                    field="firmware",
-                    details={"board": board_id, "firmware": firmware_id},
-                )
-            firmware = firmwares[firmware_id]
-
-        pins = board["pins"]
-        driver = board["driver"]
-
-        # Validate Z motor count
-        requested_z = z_motors if z_motors is not None else printer["z_motors"]
-        z_options = [int(v) for v in printer.get("z_motor_options", [printer["z_motors"]])]
-        if requested_z not in z_options:
+        resolved_firmware_id = (
+            firmware_id
+            or variant.get("firmware")
+            or board["firmware_options"][0]["id"]
+        )
+        firmwares = {f["id"]: f for f in board["firmware_options"]}
+        if resolved_firmware_id not in firmwares:
             raise ConfigError(
-                f"{printer['name']} supports {', '.join(str(v) for v in z_options)} "
-                f"Z motors, not {requested_z}",
-                reason="z-motor-option",
-                field="printer",
-                details={
-                    "printer": printer_id,
-                    "requested": requested_z,
-                    "allowed": z_options,
-                },
+                f"unknown firmware {resolved_firmware_id!r} for board {board_id!r}",
+                reason="unknown-firmware",
+                field="firmware",
+                details={"board": board_id, "firmware": resolved_firmware_id},
             )
+        firmware = firmwares[resolved_firmware_id]
+
+        variant_override = variant.get("override") or {}
+        pins = deep_merge(board["pins"], variant_override.get("pins") or {})
+        driver = deep_merge(board["driver"], variant_override.get("driver") or {})
+        if variant_override.get("supply"):
+            board = dict(board)
+            board["supply"] = deep_merge(
+                board.get("supply") or {}, variant_override["supply"]
+            )
+
         z_roles = sorted(role for role in pins if re.fullmatch(r"z\d+", role))
         if len(z_roles) < requested_z or any(
             f"z{index}" not in pins for index in range(requested_z)
@@ -825,6 +1114,35 @@ class Catalog:
                 field="board",
                 details={"board": board_id},
             )
+        hv_roles: list[str] = []
+        hv_driver: dict[str, Any] | None = None
+        if resolved_psu_voltage == "48":
+            # Machine-only mode: the extruder is not on the mainboard, so the E
+            # socket is never part of the mainboard driver budget.
+            roles = driver_roles(pins, resolved_drive, requested_z)
+            hv_roles = hv_driver_roles(driver, roles)
+            hv_driver = hv_driver_config(driver, hv_roles)
+            if not hv_roles:
+                driver_type = str(driver["type"]).lower()
+                limit = TMC_SUPPLY_LIMIT.get(driver_type)
+                volts = f", a {limit} V part" if limit else ""
+                raise ConfigError(
+                    f"{board['name']} configures {driver_type.upper()} drivers{volts}; "
+                    "48 V needs HV-rated drivers (TMC5160 or TMC2160) in the HV "
+                    "sockets. Use 24 V, or a board whose data records HV drivers.",
+                    reason="psu-voltage",
+                    field="board",
+                    details={"board": board_id},
+                )
+            declared = supply.get("hv_drivers")
+            if declared and len(hv_roles) > int(declared):
+                raise ConfigError(
+                    f"{board['name']} records {declared} HV sockets but "
+                    f"{len(hv_roles)} driver roles use HV-rated drivers",
+                    reason="psu-voltage",
+                    field="board",
+                    details={"board": board_id},
+                )
 
         resolved_bed_power = str(bed_power or "dc").strip().lower()
         if resolved_bed_power not in ("ac", "dc"):
@@ -873,8 +1191,36 @@ class Catalog:
         )["pin"]
 
         compat_warnings: list[str] = []
+        if resolved_drive == "awd":
+            if xy_homing == "sensorless":
+                raise ConfigError(
+                    "AWD needs wired X and Y endstops; sensorless homing has one DIAG "
+                    "pin per motor and this generator only knows X and Y",
+                    reason="awd-endstops",
+                    field="probe",
+                    details={"printer": printer_id, "drive": "awd"},
+                )
+            for extra in ("x1", "y1"):
+                if extra not in pins or not pins[extra].get("step_pin"):
+                    raise ConfigError(
+                        f"board {board_id} has no {extra.upper()} driver slot; AWD needs "
+                        "four XY drivers (a nine-driver board such as the Mellow "
+                        "Flyboard FLY407ZG has them)",
+                        reason="awd-slots",
+                        field="board",
+                        details={"board": board_id, "missing": extra},
+                    )
+            if awd_needs_toolhead(board):
+                compat_warnings.append(
+                    f"{board['name']} has no free driver socket once X, Y and the "
+                    "Z motors are wired, so AWD reuses the E sockets for the second "
+                    "X and Y motors; the extruder must be driven by your toolchanger "
+                    "or a toolhead board."
+                )
         pins_can = pins.get("can") if isinstance(pins, dict) else None
-        can_native = bool((board.get("can") or pins_can or {}).get("native"))
+        can_info = board.get("can") or pins_can or {}
+        can_state = can_info.get("native")
+        can_native = can_state is True
         requested_connection = str(connection or "auto").strip().lower()
         resolved_connection = None
         resolved_can_adapter = None
@@ -905,6 +1251,12 @@ class Catalog:
                         f"{board['name']} has a native CAN bus; the "
                         f"{resolved_can_adapter['name']} adapter is not required."
                     )
+            elif can_state == "unknown":
+                compat_warnings.append(
+                    f"CAN support on {board['name']} is not documented; add a "
+                    "USB-to-CAN adapter (--can-adapter) or verify the board before "
+                    "wiring the Tool-Lite."
+                )
             elif not can_native:
                 compat_warnings.append(
                     f"{board['name']} has no native CAN bus; add a USB-to-CAN "
@@ -1054,6 +1406,25 @@ class Catalog:
             defaults_overrides["xy_rotation_distance"] = (
                 f"{float(resolved_pulley) * 2:g}"
             )
+        if z_rotation_distance is not None and str(z_rotation_distance).strip() != "":
+            defaults_overrides["z_rotation_distance"] = _number_text(
+                z_rotation_distance, "--z-rotation-distance", positive=True
+            )
+        if z_gear_ratio is not None:
+            defaults_overrides["z_gear_ratio"] = _gear_ratio(z_gear_ratio)
+        for key, value, label in (
+            ("max_velocity", max_velocity, "--max-velocity"),
+            ("max_accel", max_accel, "--max-accel"),
+            ("max_z_velocity", max_z_velocity, "--max-z-velocity"),
+            ("max_z_accel", max_z_accel, "--max-z-accel"),
+        ):
+            if value is not None and str(value).strip() != "":
+                defaults_overrides[key] = _number_text(value, label, positive=True)
+        if square_corner_velocity is not None and str(square_corner_velocity).strip() != "":
+            corner = _number(square_corner_velocity, "--square-corner-velocity")
+            if corner < 0:
+                raise ConfigError("--square-corner-velocity cannot be negative")
+            defaults_overrides["square_corner_velocity"] = f"{corner:g}"
 
         resolved_build_x = geometry["x_max"]
         resolved_build_y = geometry["y_max"]
@@ -1070,7 +1441,7 @@ class Catalog:
             pins=pins,
             driver=driver,
             motion_motors=motion_motors,
-            hv_driver=None,
+            hv_driver=hv_driver,
             carriage=carriage,
             connection=resolved_connection,
             can_adapter=resolved_can_adapter,
@@ -1119,6 +1490,9 @@ class Catalog:
             build_warnings=build_warnings,
             compat_warnings=compat_warnings,
             z_motor_count=requested_z,
-            geometry_overrides=None,
+            xy_drive=resolved_drive,
+            leveling=resolved_leveling,
+            bed_mesh=bool(bed_mesh),
+            geometry_overrides=geometry_overrides or None,
             defaults_overrides=defaults_overrides or None,
         )
