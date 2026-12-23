@@ -157,7 +157,7 @@ FLAGS: dict[str, dict[str, Any]] = {
     },
     'probe-x-offset': {
         'type': 'number',
-        'default': '0',
+        'default': '',
         'choices': [],
         'form_step': 0,
         'actions_input': False,
@@ -167,7 +167,7 @@ FLAGS: dict[str, dict[str, Any]] = {
     },
     'probe-y-offset': {
         'type': 'number',
-        'default': '25.0',
+        'default': '',
         'choices': [],
         'form_step': 0,
         'actions_input': False,

@@ -86,6 +86,12 @@ Bed presets are 250, 300 and 350 mm. Any other numeric size is accepted as a cus
 
 Use `--bed-mesh off` to omit `[bed_mesh]` and `BED_MESH_CALIBRATE`.
 
+The probe list includes the **stock YUDX toolchanger Omron D2F-01 microswitch**
+(`--probe yudx_omron`). It is a normally closed switch on the toolhead with a
+pull-up; its starting offsets (X 3, Y 12) come from the upstream `dumplinglab/YUDX-tool-changer`
+Klipper example, so measure them and `z_offset` on your printer. The switch
+button sits above the nozzle: never home Z, level or mesh with a tool mounted.
+
 ## Mainboards
 
 The board catalog matches `corexy-klipper-config-gen`: 18 boards with their versions, firmware options, HV 48 V driver data and CAN notes, plus the old `spider_v2_2` id for saved links. Boards with an HV driver input accept `--psu-voltage 48` when their driver data records HV drivers (`TMC5160`/`TMC2160`).

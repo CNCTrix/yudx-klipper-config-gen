@@ -411,6 +411,35 @@ class YudxModeTests(unittest.TestCase):
             self.select(gantry_style="not-a-style")
         self.assertEqual(caught.exception.reason, "gantry-style")
 
+    def test_stock_yudx_omron_probe_option(self):
+        sel = self.select(probe_id="yudx_omron")
+        self.assertEqual(sel.probe["id"], "yudx_omron")
+        self.assertTrue(sel.probe["virtual_endstop"])
+        cfg = render_printer_cfg(sel)
+        self.assertIn("[probe]", cfg)
+        self.assertIn("pin: ^PB7", cfg)
+        self.assertIn("x_offset: 3.0", cfg)
+        self.assertIn("y_offset: 12.0", cfg)
+        self.assertIn("endstop_pin: probe:z_virtual_endstop", cfg)
+        self.assertIn("stock YUDX Omron D2F-01 probe".lower(), cfg.lower())
+        self.assertIn("never home Z", cfg)
+        report = validate_config(cfg + "\n" + render_macros_cfg(sel), sel)
+        self.assertTrue(report.ok, report.errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = write_bundle(sel, Path(tmp), "2026-01-01")
+        self.assertEqual(manifest["selection"]["probe"], "yudx_omron")
+        restored = selection_from_manifest(self.catalog, manifest)
+        self.assertEqual(restored.probe["id"], "yudx_omron")
+        self.assertIn("pin: ^PB7", render_printer_cfg(restored))
+        tool_lite = self.select(probe_id="yudx_omron", carriage="tool-lite")
+        tool_cfg = render_printer_cfg(tool_lite)
+        self.assertIn("toolhead (Tool-Lite) board", tool_cfg)
+        self.assertTrue(
+            validate_config(
+                tool_cfg + "\n" + render_macros_cfg(tool_lite), tool_lite
+            ).ok
+        )
+
     def test_bed_mesh_toggle(self):
         off = self.select(bed_mesh=False)
         cfg = render_printer_cfg(off)

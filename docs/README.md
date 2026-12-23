@@ -16,8 +16,9 @@ power
    board versions, firmware options and the 48 V driver supply choice
 3. Carriage and CAN — direct wiring or CAN-only Fly Tool-Lite with a USB-to-CAN adapter
 4. Probe and homing — leveling method (QGL for a flying gantry, Z tilt for a
-   fixed gantry), bed mesh on/off, probe type, offsets, homing, geometry/motion
-   overrides, start macros and download name
+   fixed gantry), bed mesh on/off, probe type (including the stock YUDX Omron
+   D2F-01 microswitch), offsets, homing, geometry/motion overrides, start macros
+   and download name
 5. Review and download
 
 The output is a machine-only config: the extruder, hotend fan, part fans and LEDs

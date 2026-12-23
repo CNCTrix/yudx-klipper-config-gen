@@ -36,6 +36,18 @@
       "notes": ["Nozzle-contact switch; offsets are usually near zero but must be measured."]
     },
     {
+      "id": "yudx_omron",
+      "name": "Stock YUDX Omron D2F-01 microswitch (toolchanger)",
+      "section": "probe",
+      "uses_pin": true,
+      "virtual_endstop": true,
+      "pull_up": true,
+      "x_offset": "3.0",
+      "y_offset": "12.0",
+      "source": "https://github.com/dumplinglab/YUDX-tool-changer",
+      "notes": ["Stock YUDX toolchanger switch on the toolhead (Omron D2F-01); the upstream Klipper example starts at X 3, Y 12. Wire it normally closed with a pull-up. The switch button sits above the nozzle: never home Z, level the bed or run a mesh with a tool mounted."]
+    },
+    {
       "id": "bltouch",
       "name": "BLTouch / CR Touch",
       "section": "bltouch",

@@ -286,6 +286,18 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
         )
     if probe_id == "sensorless":
         warnings.append("Sensorless homing requires real diag pins and SGTHRS tuning before use.")
+    if probe_id == "yudx_omron":
+        warnings.append(
+            "Stock YUDX Omron D2F-01 probe: wire the switch normally closed with a "
+            "pull-up. The switch button sits above the nozzle: never home Z, level "
+            "the bed or run a mesh with a tool mounted."
+        )
+        if sel.carriage == "tool-lite":
+            warnings.append(
+                "The stock YUDX Omron probe is on the toolhead (Tool-Lite) board: "
+                "set the probe pin for that MCU with --probe-pin or in "
+                "toolchanger/00_config.cfg."
+            )
     if mesh_bounds is None:
         if not sel.bed_mesh:
             warnings.append("Bed mesh omitted: bed mesh is disabled.")
@@ -491,9 +503,12 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
             )
         out.append("")
     else:
+        pin_value = probe_pin
+        if probe_cfg.get("pull_up"):
+            pin_value = "^" + str(pin_value or "").lstrip("^~!")
         out.extend([
             "[probe]",
-            f"pin: {probe_pin}",
+            f"pin: {pin_value}",
             f"x_offset: {sel.probe_x_offset}",
             f"y_offset: {sel.probe_y_offset}",
             "z_offset: 0",

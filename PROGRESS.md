@@ -41,6 +41,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
     sensorless XY homing (`awd-endstops`). On eight-driver boards the second X
     and Y motors reuse the E sockets and a compatibility warning says the
     extruder must come from the toolchanger/toolhead board.
+- **Probes**: includes the stock YUDX toolchanger Omron D2F-01 microswitch
+  (`yudx_omron`) from `dumplinglab/YUDX-tool-changer`: normally closed with a
+  pull-up, starting offsets X 3 / Y 12 from the upstream Klipper example, and a
+  warning to park the tool (the switch sits above the nozzle).
 - **Leveling and bed mesh**: leveling method follows the selected gantry style
   (QGL for flying, Z tilt for fixed) and is validated (`leveling` reason).
   `--bed-mesh off`
@@ -82,7 +86,7 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Verification state (2026-12-23)
 
-- Unit tests: 38 tests pass (`python3 -m unittest discover -s tests`), including
+- Unit tests: 39 tests pass (`python3 -m unittest discover -s tests`), including
   the merged board catalog, AWD render/validation/warnings, gantry style
   selection (leveling, Z motor options and Z defaults), fixed-gantry 4/3/2 Z
   Z-tilt geometry, flying-gantry QGL, bed mesh toggle, variant/firmware

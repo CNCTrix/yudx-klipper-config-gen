@@ -1425,10 +1425,14 @@ class Catalog:
         )
 
         resolved_probe_x = str(
-            probe_x_offset if probe_x_offset is not None else probe["x_offset"]
+            probe_x_offset
+            if probe_x_offset not in (None, "")
+            else probe["x_offset"]
         )
         resolved_probe_y = str(
-            probe_y_offset if probe_y_offset is not None else probe["y_offset"]
+            probe_y_offset
+            if probe_y_offset not in (None, "")
+            else probe["y_offset"]
         )
         _number(resolved_probe_x, "probe X offset")
         _number(resolved_probe_y, "probe Y offset")
