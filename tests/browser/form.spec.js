@@ -36,7 +36,9 @@ async function toStep(page, stepNumber) {
 
 async function pickToolLite(page) {
   await page.locator('#advanced-mode').check();
-  await toStep(page, 3);
+  await toStep(page, 2);
+  await page.selectOption('#board', 'spider');
+  await page.locator('#next').click();
   await page.selectOption('#carriage', 'tool-lite');
   await page.selectOption('#can_adapter', 'btt_u2c_v2_1');
 }
@@ -56,6 +58,48 @@ test('the form loads with the YUDX printer catalog', async ({ page }) => {
   const zMotors = await page.locator('#z_motors option')
     .evaluateAll((options) => options.map((option) => option.value));
   expect(zMotors).toEqual(['4']);
+  const drives = await page.locator('#xy_drive option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(drives).toEqual(['ab', 'awd']);
+});
+
+test('step 1 switches printer style, AWD and Monolith Z motor counts', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#xy_drive', 'awd');
+  await page.selectOption('#printer', 'yudx_monolith');
+  const zMotors = await page.locator('#z_motors option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(zMotors).toEqual(['2', '3', '4']);
+  await expect(page.locator('#z_motors')).toHaveValue('3');
+  await page.selectOption('#z_motors', '2');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('XY drive: AWD (4 motors)');
+  await expect(page.locator('#step')).toContainText('Kinematics: generic_cartesian (AWD)');
+  await expect(page.locator('#step')).toContainText('Z motors: 2');
+  await expect(page.locator('#step')).toContainText('Leveling: z_tilt');
+});
+
+test('step 2 lists all board choices with versions and firmware options', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toStep(page, 2);
+  await expect(page.locator('#board option[value="spider"]')).toHaveCount(1);
+  await expect(page.locator('#board option[value="kraken"]')).toHaveCount(1);
+  await page.selectOption('#board', 'spider');
+  const variants = await page.locator('#variant option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(variants).toEqual(['', 'v1_1', 'v2_2']);
+  await page.selectOption('#variant', 'v2_2');
+  const firmware = await page.locator('#firmware option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(firmware).toContain('f446_12mhz');
+  await page.selectOption('#board', 'octopus_pro_v1_0');
+  const proFirmware = await page.locator('#firmware option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(proFirmware).toEqual(['', 'f446_12mhz', 'f429_8mhz', 'h723_25mhz']);
+  await expect(page.locator('#psu_voltage')).toBeVisible();
+  await page.selectOption('#psu_voltage', '48');
 });
 
 test('advanced mode reveals extra options', async ({ page }) => {
@@ -80,6 +124,27 @@ test('all five steps can be navigated', async ({ page }) => {
   await expect(page.locator('#generate')).toBeVisible();
   await page.locator('#back').click();
   await expect(page.locator('#progress')).toContainText('4 / 5');
+});
+
+test('step 4 shows QGL for CoreXY, Z tilt for Monolith and the bed mesh choice', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await toStep(page, 4);
+  const corexyLeveling = await page.locator('#leveling option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(corexyLeveling).toEqual(['quad_gantry_level']);
+  await expect(page.locator('#bed_mesh')).toHaveValue('on');
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#printer', 'yudx_monolith');
+  await toStep(page, 4);
+  const monoLeveling = await page.locator('#leveling option')
+    .evaluateAll((options) => options.map((option) => option.value));
+  expect(monoLeveling).toEqual(['z_tilt']);
+  await page.selectOption('#bed_mesh', 'off');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Leveling: z_tilt');
+  await expect(page.locator('#step')).toContainText('Bed mesh: Off');
 });
 
 test('a custom bed size is validated and shown in review', async ({ page }) => {
@@ -139,7 +204,9 @@ test('Tool-Lite is CAN only and asks for an adapter on a non-native board', asyn
   await page.goto('/index.html');
   await expect(page.locator('#wizard')).toBeVisible();
   await page.locator('#advanced-mode').check();
-  await toStep(page, 3);
+  await toStep(page, 2);
+  await page.selectOption('#board', 'spider');
+  await page.locator('#next').click();
   await page.selectOption('#carriage', 'tool-lite');
   await expect(page.locator('#connection')).toBeVisible();
   const links = await page.locator('#connection option')
@@ -158,7 +225,9 @@ test('choosing direct wiring hides the CAN adapter', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.locator('#wizard')).toBeVisible();
   await page.locator('#advanced-mode').check();
-  await toStep(page, 3);
+  await toStep(page, 2);
+  await page.selectOption('#board', 'spider');
+  await page.locator('#next').click();
   await page.selectOption('#carriage', 'tool-lite');
   await page.selectOption('#can_adapter', 'btt_u2c_v2_1');
   await page.selectOption('#carriage', 'none');
@@ -185,6 +254,44 @@ test('the physical Z switch offers a custom X/Y position only in advanced mode',
   await expect(page.locator('#next')).toBeEnabled();
   await toReview(page);
   await expect(page.locator('#step')).toContainText('Z switch: 150,150');
+});
+
+test('Monolith AWD, Z tilt and bed mesh off reach the generated bundle', async ({ page }) => {
+  generationOnly();
+  test.setTimeout(180000);
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  await page.selectOption('#printer', 'yudx_monolith');
+  await page.selectOption('#xy_drive', 'awd');
+  await page.locator('#next').click();
+  await page.selectOption('#board', 'mellow_flyboard_407zg');
+  await page.locator('#next').click();
+  await page.locator('#next').click();
+  await page.selectOption('#bed_mesh', 'off');
+  await toReview(page);
+  await expect(page.locator('#step')).toContainText('Leveling: z_tilt');
+  await expect(page.locator('#step')).toContainText('Bed mesh: Off');
+  await page.locator('#generate').click();
+  await expect(page.locator('#downloads a')).toHaveCount(6, { timeout: 120000 });
+
+  const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
+  expect(manifest.selection.printer).toBe('yudx_monolith');
+  expect(manifest.selection.xy_drive).toBe('awd');
+  expect(manifest.selection.z_motors).toBe(3);
+  expect(manifest.selection.leveling).toBe('z_tilt');
+  expect(manifest.selection.bed_mesh).toBe(false);
+
+  const printerCfg = await downloadText(page, 'printer.cfg');
+  expect(printerCfg).toContain('kinematics: generic_cartesian');
+  expect(printerCfg).toContain('[carriage carriage_x]');
+  expect(printerCfg).toContain('[stepper a0]');
+  expect(printerCfg).not.toContain('[stepper_x]');
+  expect(printerCfg).toContain('[z_tilt]');
+  expect(printerCfg).not.toContain('[quad_gantry_level]');
+  expect(printerCfg).not.toContain('[extruder]');
+  const macros = await downloadText(page, 'essential_macros.cfg');
+  expect(macros).toContain('Z_TILT_ADJUST');
+  expect(macros).not.toContain('\n[bed_mesh]');
 });
 
 test('a reload restores the selection from the URL', async ({ page }) => {
