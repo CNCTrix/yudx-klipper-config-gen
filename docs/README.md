@@ -7,11 +7,16 @@ every option available in Advanced mode, and works offline after the first visit
 
 The wizard covers:
 
-1. Machine and size — YUDX CoreXY or Monolith, revision, bed preset 250/300/350 mm
-   or custom numeric size, motors, enclosure and power
-2. Mainboard — Octopus V1.1, Octopus Pro V1.0, Spider v2.2 or Manta M8P V1.1
+1. Machine and size — YUDX CoreXY (flying gantry, 4 Z motors) or Monolith (fixed
+gantry, moving bed, 2, 3 or 4 Z motors), AB or AWD XY motors, revision, bed
+preset 250/300/350 mm or custom numeric size, motors, enclosure and power
+2. Mainboard — the full 18-board catalog from corexy-klipper-config-gen
+   (Octopus, Manta, Spider, Leviathan, Kraken, Monster8, Mellow Fly), plus
+   board versions, firmware options and the 48 V driver supply choice
 3. Carriage and CAN — direct wiring or CAN-only Fly Tool-Lite with a USB-to-CAN adapter
-4. Probe and homing — probe type, offsets, homing, start macros and download name
+4. Probe and homing — leveling method (QGL on CoreXY, Z tilt on Monolith), bed
+   mesh on/off, probe type, offsets, homing, geometry/motion overrides, start
+   macros and download name
 5. Review and download
 
 The output is a machine-only config: the extruder, hotend fan, part fans and LEDs

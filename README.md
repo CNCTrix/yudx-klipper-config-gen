@@ -27,6 +27,14 @@ python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 \
 
 # Custom bed size (any numeric millimetre value)
 python generate.py --printer yudx_corexy --bed 320 --board octopus_v1_1 --out out/my-custom
+
+# CoreXY AWD (four XY motors) on a nine-driver board
+python generate.py --printer yudx_corexy --bed 300 --board mellow_flyboard_407zg \
+  --xy-drive awd --out out/my-awd
+
+# Monolith with a 2 Z motor moving bed, Z tilt and no bed mesh
+python generate.py --printer yudx_monolith --bed 300 --board octopus_v1_1 \
+  --z-motors 2 --bed-mesh off --out out/my-monolith
 ```
 
 The generated bundle contains:
@@ -34,7 +42,7 @@ The generated bundle contains:
 | File | Contents |
 |------|----------|
 | `printer.cfg` | Machine config: MCU, steppers (X/Y/Z), heater bed, controller fan, probe, leveling, safe Z home, G32/PARK |
-| `essential_macros.cfg` | PRINT_START, PRINT_END, bed mesh and input shaper starters (omitted with `--no-starters`) |
+| `essential_macros.cfg` | PRINT_START, PRINT_END, bed mesh (unless disabled) and input shaper starters (omitted with `--no-starters`) |
 | `FIRMWARE.md` | MCU, bootloader, clock, flash commands per board, plus CAN/Tool-Lite notes |
 | `WIRING_AND_BOM.md` | Wiring, power budget, fuse sizing, carriage and CAN adapter section |
 | `VERIFY.md` | Commissioning checklist |
@@ -52,9 +60,24 @@ Two kinematics are supported:
 | Kinematics | Description |
 |------------|-------------|
 | **CoreXY** (default) | Flying gantry, fixed bed, independent X/Y belts, 4 Z motors, QUAD_GANTRY_LEVEL |
-| **Monolith** | Single belt drives X and Y together, 4 Z motors, QUAD_GANTRY_LEVEL |
+| **Monolith** | Single belt drives X and Y together, fixed gantry with moving bed, 2, 3 or 4 Z motors, Z_TILT_ADJUST |
 
-Bed presets are 250, 300 and 350 mm. Any other numeric size is accepted as a custom bed and derives its quad-gantry-level geometry from the bed and build dimensions.
+Both printers offer AB (two XY drivers) and AWD (four XY motors). AWD uses Klipper's `generic_cartesian` kinematics with carriage and four XY stepper sections (`a0`, `a1`, `b0`, `b1`). On an eight-driver board the second X and Y motors reuse the E sockets, so the extruder must be driven by your toolchanger or a toolhead board; the generator warns when this applies. Boards without X1/Y1 sockets are rejected for AWD.
+
+Bed presets are 250, 300 and 350 mm. Any other numeric size is accepted as a custom bed and derives its leveling geometry (QGL corners/points or Z-tilt positions/points) from the bed and build dimensions. The generator can also override the geometry (`--gantry-corners`, `--z-positions`, `--level-points`) and motion values (`--z-rotation-distance`, `--z-gear-ratio`, `--max-velocity`, `--max-accel`, `--max-z-velocity`, `--max-z-accel`, `--square-corner-velocity`).
+
+## Leveling and bed mesh
+
+| Printer | Leveling | Bed mesh |
+|---------|----------|----------|
+| CoreXY (flying gantry) | `[quad_gantry_level]` | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
+| Monolith (fixed gantry) | `[z_tilt]` with one Z position per motor | `[bed_mesh]` and `BED_MESH_CALIBRATE` when a probe is fitted |
+
+Use `--bed-mesh off` to omit `[bed_mesh]` and `BED_MESH_CALIBRATE`.
+
+## Mainboards
+
+The board catalog matches `corexy-klipper-config-gen`: 18 boards with their versions, firmware options, HV 48 V driver data and CAN notes, plus the old `spider_v2_2` id for saved links. Boards with an HV driver input accept `--psu-voltage 48` when their driver data records HV drivers (`TMC5160`/`TMC2160`).
 
 ## Carriage
 
@@ -65,7 +88,7 @@ Two carriage options:
 | **Direct wiring** (default) | Extruder, hotend fan, part fan and Z probe wired to the printer mainboard |
 | **Fly Tool-Lite CAN** | Tool-Lite CAN board on the carriage; extruder, fans and probe are on the Tool-Lite MCU |
 
-Tool-Lite is CAN-only. None of the supported mainboards has a native CAN bus, so select a USB-to-CAN adapter (`--can-adapter`); the generator warns if none is picked. With Tool-Lite, your toolchanger's config generator adds the `[mcu toolhead]` section with the CAN UUID.
+Tool-Lite is CAN-only. Many of the supported mainboards have a native CAN bus; on a board without native CAN, select a USB-to-CAN adapter (`--can-adapter`) and the generator warns if none is picked. With Tool-Lite, your toolchanger's config generator adds the `[mcu toolhead]` section with the CAN UUID.
 
 ## Installation
 

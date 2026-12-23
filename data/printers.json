@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "YUDX printer geometry and leveling tables. YUDX is a toolchanger\nmachine: CoreXY (flying gantry, fixed bed) or Monolith (single belt, X and Y move\ntogether). Both feed the yudx-klipper toolchanger via configure.py --from-config.",
+  "description": "YUDX printer geometry and leveling tables. YUDX is a toolchanger machine: CoreXY (flying gantry, fixed bed, 4 Z motors, QUAD_GANTRY_LEVEL) or Monolith (single belt, fixed gantry with moving bed, 2-4 Z motors, Z_TILT_ADJUST). Both offer AB (2) or AWD (4) XY motors. Both feed the yudx-klipper toolchanger via configure.py --from-config.",
   "printers": [
     {
       "id": "yudx_corexy",
@@ -8,12 +8,12 @@
       "kinematics": "corexy",
       "leveling": "quad_gantry_level",
       "z_motors": 4,
-      "short_label": "YUDX CoreXY",
+      "short_label": "CoreXY (flying gantry)",
       "revisions": [
         {
           "id": "original",
           "label": "Original",
-          "notes": "YUDX flying-gantry CoreXY: four Z motors, QUAD_GANTRY_LEVEL, two XY drivers."
+          "notes": "YUDX flying-gantry CoreXY: fixed bed, four Z motors, QUAD_GANTRY_LEVEL, AB (2) or AWD (4) XY motors."
         }
       ],
       "defaults": {
@@ -123,6 +123,10 @@
         {
           "id": "ab",
           "label": "AB motors (2 XY drivers)"
+        },
+        {
+          "id": "awd",
+          "label": "AWD (4 XY motors)"
         }
       ],
       "z_motor_options": [
@@ -132,59 +136,59 @@
     {
       "id": "yudx_monolith",
       "name": "YUDX Monolith",
+      "short_label": "Monolith (fixed gantry, moving bed)",
       "kinematics": "monolith",
-      "leveling": "quad_gantry_level",
-      "z_motors": 4,
-      "short_label": "YUDX Monolith",
+      "leveling": "z_tilt",
+      "z_motors": 3,
       "revisions": [
         {
           "id": "original",
           "label": "Original",
-          "notes": "YUDX Monolith: single belt drives X and Y together, four Z motors, QUAD_GANTRY_LEVEL."
+          "notes": "YUDX Monolith: single belt drives X and Y together, fixed gantry with moving bed, 2, 3 or 4 Z motors, Z_TILT_ADJUST."
         }
       ],
       "defaults": {
         "max_velocity": "300",
         "max_accel": "3000",
-        "max_z_velocity": "50",
+        "max_z_velocity": "15",
         "max_z_accel": "350",
-        "square_corner_velocity": "10.0",
+        "square_corner_velocity": "5.0",
         "xy_rotation_distance": "40",
-        "z_rotation_distance": "40",
-        "z_gear_ratio": "80:16",
+        "z_rotation_distance": "8",
+        "z_gear_ratio": null,
         "microsteps": "32",
         "full_steps_per_rotation": "200",
         "xy_homing_speed": "25",
         "homing_retract_dist": "5",
         "homing_positive_dir": "true",
         "z_endstop_position": "-0.5",
-        "z_position_min": "-5",
+        "z_position_min": "-2.5",
         "z_homing_speed": "8",
         "z_second_homing_speed": "3",
         "z_homing_retract_dist": "3",
         "extruder_rotation_distance": "22.6789511",
         "extruder_gear_ratio": "50:10",
-        "qgl_speed": "100",
+        "qgl_speed": "200",
         "qgl_horizontal_move_z": "10",
         "qgl_retries": "5",
         "qgl_retry_tolerance": "0.0075",
-        "qgl_max_adjust": "10",
+        "qgl_max_adjust": null,
         "safe_z_speed": "100",
         "safe_z_hop": "10"
       },
       "sizes": {
         "250": {
           "xy_max": "250",
-          "z_max": "210",
-          "gantry_corners": [
-            "-60,-10",
-            "310,320"
+          "z_max": "250",
+          "z_positions": [
+            "-66,11",
+            "125,302",
+            "316,11"
           ],
           "points": [
-            "50,25",
-            "50,175",
-            "200,175",
-            "200,25"
+            "30,5",
+            "125,195",
+            "220,5"
           ],
           "park": [
             "125",
@@ -199,16 +203,16 @@
         },
         "300": {
           "xy_max": "300",
-          "z_max": "260",
-          "gantry_corners": [
-            "-60,-10",
-            "360,370"
+          "z_max": "250",
+          "z_positions": [
+            "-66,11",
+            "150,352",
+            "366,11"
           ],
           "points": [
-            "50,25",
-            "50,225",
-            "250,225",
-            "250,25"
+            "30,5",
+            "150,245",
+            "270,5"
           ],
           "park": [
             "150",
@@ -223,16 +227,16 @@
         },
         "350": {
           "xy_max": "350",
-          "z_max": "310",
-          "gantry_corners": [
-            "-60,-10",
-            "410,420"
+          "z_max": "250",
+          "z_positions": [
+            "-66,11",
+            "175,402",
+            "416,11"
           ],
           "points": [
-            "50,25",
-            "50,275",
-            "300,275",
-            "300,25"
+            "30,5",
+            "175,295",
+            "320,5"
           ],
           "park": [
             "175",
@@ -250,9 +254,15 @@
         {
           "id": "ab",
           "label": "AB motors (2 XY drivers, single belt)"
+        },
+        {
+          "id": "awd",
+          "label": "AWD (4 XY motors)"
         }
       ],
       "z_motor_options": [
+        2,
+        3,
         4
       ]
     }
