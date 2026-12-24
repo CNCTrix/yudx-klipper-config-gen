@@ -120,10 +120,12 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - CLI smoke: CoreXY AWD on Fly 9, Monolith 2 Z with `--bed-mesh off`, and
   `--from-manifest` restore all wrote 0-error bundles; bad leveling exits 2 with
   the `leveling` explain reason.
-- Browser tests: NOT run in this sandbox. Playwright Chromium failed to launch
-  because `libglib-2.0.so.0` is missing and `playwright install-deps` needs sudo
-  (container has `no new privileges`). Tests were updated and extended; run
-  `npm run test:browser` in CI or on a machine with browser dependencies.
+- CI on `bcb878e` (2026-12-24): Unit tests, Browser tests (mobile + desktop),
+  Live smoke test and pages build and deployment all passed. The live page at
+  `https://cnctrix.github.io/yudx-klipper-config-gen/` serves the new
+  "Bed and hotend power" section with the Hotend heater rating field.
+- Browser tests are still not runnable on this PC (Playwright cannot launch:
+  `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
 - Nothing has run on a physical printer; this is a config generator only.
 
