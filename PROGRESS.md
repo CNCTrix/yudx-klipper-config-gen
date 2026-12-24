@@ -78,10 +78,11 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   printer-side power budget (bed when DC, steppers, fans, electronics, 80 %
   rule, standard PSU size, 24/48 V rail, branch fuses and wire, mains inlet
   fuse and circuit check). Hotend heaters and heater boards are not in this
-  budget: the wiring guide and Step 1 link to yudx-klipper Step 2 (wire the
-  boards) and `wiring/README.md` for their fuses and PSU, including a separate
-  heater-board supply (negatives bonded at one point, positives never in
-  parallel). 76 flags. Step 2
+  budget: the wiring guide and the page-top notice link to yudx-klipper Step 2
+  (wire the boards) and `wiring/README.md` for their fuses and PSU, including a
+  separate heater-board supply (negatives bonded at one point, positives never
+  in parallel). The "printer side only" disclaimer sits at the top of the page
+  in the `#notice` banner (not in the middle of Step 1). 76 flags. Step 2
   shows every board with board version, firmware option and 24/48 V supply
   choice. Step 4 shows the leveling method (QGL or
   Z tilt by gantry style), bed mesh on/off, probe/homing, and Advanced
@@ -133,10 +134,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - CLI smoke: CoreXY AWD on Fly 9, Monolith 2 Z with `--bed-mesh off`, and
   `--from-manifest` restore all wrote 0-error bundles; bad leveling exits 2 with
   the `leveling` explain reason.
-- CI on `bcb878e` (2026-12-24): Unit tests, Browser tests (mobile + desktop),
-  Live smoke test and pages build and deployment all passed. The power budget
-  change after it reverted the hotend field; its CI and live deploy are checked
-  after push.
+- CI on `8b2ef3a` (2026-12-24): Unit tests, Browser tests (mobile + desktop),
+  Live smoke test and pages build and deployment all passed.
+- Disclaimer move to the page-top notice (2026-12-24): `node --check docs/app.js`
+  passes; CI and live deploy checked after push.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -144,6 +145,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI (unit, browser, live smoke, Pages) and the deployed Pages form after
-the power-budget push. The Playwright suite still cannot run on this PC
+Check CI (unit, browser, live smoke, Pages) and the deployed page after the
+disclaimer-move push. The Playwright suite still cannot run on this PC
 (`libglib-2.0.so.0` missing, no sudo); CI covers it.

@@ -626,8 +626,7 @@ function renderMachine() {
       ['', 'Printer profile (20T)'],
       ['16', '16T - 32 mm per motor turn'],
       ['20', '20T - 40 mm per motor turn'],
-    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}
-    <p class="hint">This generator covers the printer side only. The 8 hotend heaters, their heater boards (one Hydra or four Micro 4 boards) and their fuses and PSU are in the yudx-klipper guide: <a href="https://github.com/CNCTrix/yudx-klipper/blob/main/docs/getting-started-step-02-wire-the-boards.md" target="_blank" rel="noopener">Step 2 - Wire the boards</a> and <a href="https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md" target="_blank" rel="noopener">Wiring and power</a>.</p>`;
+    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}`;
   const chamber = `
     ${select('enclosed', 'Enclosure and X/Y motor location', [
       ['no', 'Open frame'],
