@@ -89,8 +89,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   geometry/motion overrides. State restores from URL hash and localStorage;
   `--explain` reasons open the owning step.
 - **Frame fit**: `FRAME_FIT.md` is written only when measurements are supplied.
-- **Motion motors**: named NEMA models or custom rated current per axis, with
-  run_current-vs-rating warnings.
+- **Motion motors**: `data/motion_motors.json` now carries all 13 motors from
+  `corexy-klipper-config-gen` (LDO, StepperOnline HT, Phytron, SIBOOR, MOONS'
+  and generic NEMA 17, 1.8° and 0.9°) plus the two earlier YUDX entries
+  (`nema17_2_0`, `nema14_pancake_20`), 15 in total, the same list on X, Y and Z.
+  0.9° motors write `full_steps_per_rotation: 400`; chamber-rated (HT) motors
+  feed the enclosed-chamber warning. Custom rated current per axis, with
+  run_current-vs-rating warnings, stays.
 - **CLI**: `--matrix` (912 bundles, 0 failures), `--from-manifest` roundtrip,
   `--explain`, `--fail-on-errors`, `--no-starters`, `--list`.
 - **Docs copies**: root `generate.py`, `yudxcfg/*.py`, `data/*.json` are byte-equal
@@ -113,6 +118,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   heater-board PSU (with the two-supply ground rule). `--hotend-watts` and the
   UI field from `bcb878e` are removed; both output files and the Step 1 hint
   point to yudx-klipper Step 2 and `wiring/README.md`.
+- Done (2026-12-24): the full corexy motion-motor catalog is copied into
+  `data/motion_motors.json` (and the `docs/` copy), keeping the old YUDX entries.
 - Still different on purpose: corexy has more wizard fields (extruder, hotend
   fan, part fans, LEDs, probe offsets, etc.) that yudx leaves to the toolchanger
   generator. Corexy's bed-vs-aux PSU split remains corexy-only; yudx points to
@@ -136,8 +143,12 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   the `leveling` explain reason.
 - CI on `8b2ef3a` (2026-12-24): Unit tests, Browser tests (mobile + desktop),
   Live smoke test and pages build and deployment all passed.
-- Disclaimer move to the page-top notice (2026-12-24): `node --check docs/app.js`
-  passes; CI and live deploy checked after push.
+- Disclaimer move to the page-top notice (commit `bdbe5a6`): browser tests and
+  live smoke passed.
+- Motor catalog: 41 unit tests pass; CLI with `ldo_42sth40_2004mah` writes
+  `full_steps_per_rotation: 400`, and `--enclosed --chamber-temp 70` with that
+  motor warns it is not covered. `docs/data/motion_motors.json` is byte-equal.
+  CI checked after push.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -145,6 +156,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI (unit, browser, live smoke, Pages) and the deployed page after the
-disclaimer-move push. The Playwright suite still cannot run on this PC
-(`libglib-2.0.so.0` missing, no sudo); CI covers it.
+Check CI (unit, browser, live smoke, Pages) after the motor-catalog push. The
+Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
+sudo); CI covers it.
