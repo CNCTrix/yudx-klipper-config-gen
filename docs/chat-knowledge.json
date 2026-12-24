@@ -1,0 +1,303 @@
+[
+  {
+    "id": "printer",
+    "title": "YUDX printer",
+    "keywords": ["printer", "corexy", "monolith", "belts", "kinematics"],
+    "answer": "yudx_corexy uses independent X and Y belts; its default gantry style is flying gantry. yudx_monolith uses a single belt that drives X and Y together; its default gantry style is fixed gantry. Both printers offer both gantry styles. Pick the printer frame you are building; the rest of the form adjusts to it.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "gantry_style",
+    "title": "Gantry style",
+    "keywords": ["gantry", "flying", "fixed", "bed", "z", "leveling"],
+    "answer": "Flying gantry: the gantry moves up and down while the bed stays fixed; four Z motors and QUAD_GANTRY_LEVEL, with a 40 mm Z rotation distance and an 80:16 belt reduction. Fixed gantry: the gantry stays at one height and the bed moves; 4, 3 or 2 Z motors and Z_TILT_ADJUST, with an 8 mm Z rotation distance and no gear ratio. The style sets the leveling method and the Z mechanics defaults, and derives the leveling geometry when it differs from the printer profile.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "xy_drive",
+    "title": "XY motor drive",
+    "keywords": ["xy", "drive", "ab", "awd", "motors", "drivers"],
+    "answer": "AB uses two XY drivers: one X motor and one Y motor. AWD uses four XY motors with Klipper's generic_cartesian kinematics and [carriage] sections. AWD needs a board with X1 and Y1 driver sockets, and it cannot use sensorless XY homing. On an eight-driver board the second X and Y motors reuse the E sockets, so the extruder must come from your toolchanger or toolhead board; the generator warns when this applies.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "bed_size",
+    "title": "Bed size and custom beds",
+    "keywords": ["bed", "size", "250", "300", "350", "custom", "mm"],
+    "answer": "250, 300 and 350 mm use the documented printer preset geometry. Any other number is a custom bed: the generator derives the QGL or Z-tilt corners, positions and probe points from the bed and build dimensions and warns you to measure them on the frame before leveling.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "z_motors",
+    "title": "Z motor count",
+    "keywords": ["z", "motors", "count", "qgl", "z tilt"],
+    "answer": "A flying gantry always uses four Z motors with QUAD_GANTRY_LEVEL. A fixed gantry with a moving bed can use 4, 3 or 2 Z motors with Z_TILT_ADJUST; the generator adjusts the Z positions and probe points for the count you pick.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "motion_motors",
+    "title": "X, Y and Z motors",
+    "keywords": ["motor", "rated current", "nema 17", "ldo", "phytron", "siboor", "moons", "0.9"],
+    "answer": "Klipper's run_current comes from the mainboard data, so this choice checks whether that current is safe for the motor on each axis. Pick a listed NEMA 17 (the vendor ratings come from datasheets) or choose Custom and type the rated current per phase from the motor label. The generator warns when run_current is above the rating; it never changes run_current itself. Listed 0.9 degree motors write full_steps_per_rotation: 400 to every X, Y or Z stepper section, because without it that axis moves half the commanded distance; a custom rating assumes a 1.8 degree motor. Motors marked (HT) are chamber-rated for enclosed printers, and the catalog records their insulation class and any published ambient range. Motors with no published ambient range get a 60 C Class H allowance. The list is the same on X, Y and Z.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "rated_current",
+    "title": "Custom motor rated current",
+    "keywords": ["rated", "current", "amps", "custom", "label"],
+    "answer": "The rated current per phase printed on the motor label or datasheet. The generator assumes a 1.8 degree motor (200 steps per revolution) and warns when the board's run_current is above this rating. Enter a number above zero.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "enclosure",
+    "title": "Enclosure and X/Y motor location",
+    "keywords": ["enclosure", "enclosed", "chamber", "ambient", "motor outside", "extended rails"],
+    "answer": "Choose open frame, enclosed with the X/Y motors inside the chamber, or enclosed with them outside (extended rails or a belt path through the chamber wall). For an enclosed printer, enter the chamber's peak air temperature. With the motors inside, a published ambient range is authoritative; a chamber-rated Class H motor with no published range gets a documented 60 C allowance and warns above it. With the motors outside, the chamber check does not apply, but measure the air at each motor with the chamber hot and keep it within the motor's range. The enclosure does not change the PSU budget, which always sizes supplies for no more than 80 % load.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "chamber_temp",
+    "title": "Chamber temperature",
+    "keywords": ["chamber", "temperature", "ambient", "celsius"],
+    "answer": "The peak air temperature in the heated volume, in degrees Celsius; 60 C suits a typical heated chamber. The generator compares it with the X/Y motors' published ambient rating or their Class H allowance and warns when a motor is not covered.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "bed_power",
+    "title": "AC or DC bed heater",
+    "keywords": ["bed", "ac", "dc", "ssr", "mosfet", "mains", "bed heater"],
+    "answer": "DC is a 24 V bed pad switched by the mainboard's BED output; AC is a mains silicone heater switched by an SSR that the same bed output drives. printer.cfg is identical either way because Klipper still switches the bed pin. WIRING_AND_BOM.md lists what changes: for AC, a mains inlet fuse or breaker, a zero-cross SSR on a heatsink, mains-rated wire, a thermal fuse and protective earth bonding; for DC, the fuse, wire gauge and connector from the bed wattage at 24 V, plus the board's BED output limit and an external MOSFET above it. An AC bed's requirements come from its mains wattage and the mains supply, not the board's BED limit.",
+    "link": "https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md"
+  },
+  {
+    "id": "mains",
+    "title": "Mains supply by region",
+    "keywords": ["mains", "voltage", "wall", "110v", "120v", "230v", "240v", "50hz", "60hz", "region"],
+    "answer": "Pick the wall supply the printer will run on. WIRING_AND_BOM.md sizes the AC bed's SSR, fuse and mains wire and the inlet fuse from watts divided by volts, and checks that the 24 V PSU input accepts the same voltage and frequency. It also checks the mains circuit and breaker. printer.cfg does not change. A heater rated for a different mains voltage delivers the voltage ratio squared of its rating, so check the heater label.",
+    "link": "https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md"
+  },
+  {
+    "id": "bed_watts",
+    "title": "Bed heater rating",
+    "keywords": ["bed watts", "bed wattage", "heater", "psu", "fuse"],
+    "answer": "The bed heater rating in watts drives the printer-side power budget, fuse sizes and wire gauges in WIRING_AND_BOM.md and the summary in FIRMWARE.md. Left blank, it uses the typical heater for the bed size and power type; a custom bed is estimated from its area. Set it from the heater label when you know it. A DC bed above about 350 W is better on its own supply or switched through an external MOSFET than shared with the motors and fans.",
+    "link": "https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md"
+  },
+  {
+    "id": "bed_thermistor",
+    "title": "Bed thermistor",
+    "keywords": ["thermistor", "sensor", "bed sensor", "3950", "104nt", "epcos"],
+    "answer": "Writes a real [heater_bed] sensor_type such as Generic 3950, Semitec 104GT-2 or 104NT-4, EPCOS 100K or Honeywell 100K. Pick the sensor fitted to your bed plate, or leave the placeholder to fill in later. An incorrect sensor type gives a wrong bed temperature.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "filament",
+    "title": "Filament diameter",
+    "keywords": ["filament", "1.75", "2.85", "diameter"],
+    "answer": "Recorded in the bundle manifest; 1.75 mm covers almost every desktop printer, and 2.85 mm is for 3 mm filament setups. It does not change the machine printer.cfg, because the extruder comes from your toolchanger's config generator.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "xy_pulley",
+    "title": "XY pulley teeth",
+    "keywords": ["pulley", "teeth", "16t", "20t", "rotation distance", "belt"],
+    "answer": "The number of teeth on the GT2 pulleys that drive X and Y: 16T gives 32 mm of travel per motor turn and 20T gives 40 mm. Blank keeps the printer profile (20T). Only change it if your machine uses 16T pulleys, because it changes rotation_distance and a wrong value scales every XY move.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "build_area",
+    "title": "Build area X/Y/Z",
+    "keywords": ["build", "area", "travel", "limits", "max", "x", "y", "z"],
+    "answer": "The software travel limits in millimetres. Left blank, X and Y come from the bed size and Z (or the height) from the printer profile. Overrides rebuild the derived leveling geometry, so measure the real limits on the frame.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "frame_fit",
+    "title": "Frame fit check",
+    "keywords": ["frame", "fit", "outer", "inner", "rail", "travel", "gantry", "extrusion", "clearance"],
+    "answer": "An optional measured check, not a frame design. Enter the frame outer or clear inner sizes, usable rail travel, gantry cut lengths, extrusion width and edge clearance. The generator compares the opening, travel and cut lengths with the bed and build area and writes FRAME_FIT.md. Leave all fields blank to skip it. It does not generate cut lists, choose extrusions or lay out mounts.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "mainboard",
+    "title": "Mainboard",
+    "keywords": ["board", "mainboard", "octopus", "manta", "spider", "leviathan", "kraken", "monster8", "fly"],
+    "answer": "The main controller for the motors, bed and fans. The catalog matches corexy-klipper-config-gen: 18 boards from BigTreeTech, FYSETC, Makerbase (MKS), Mellow (FLY) and LDO, plus the spider_v2_2 compatibility id. The board sets the pins, drivers, CAN support and firmware options. Pin data is marked verified or derived; derived needs a hardware check against the board.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#mainboards"
+  },
+  {
+    "id": "board_variant",
+    "title": "Board version",
+    "keywords": ["variant", "version", "revision", "mcu", "chip", "spider", "octopus pro"],
+    "answer": "Some boards have versions or revisions with different pins or MCUs, for example Spider v1.1 and v2.2 or Octopus Pro V1.0 F446, F429 and H723. Match the silkscreen and the chip marking. The variant also selects the default firmware option.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#mainboards"
+  },
+  {
+    "id": "firmware",
+    "title": "Firmware option",
+    "keywords": ["firmware", "bootloader", "clock", "mcu", "flash", "klipper"],
+    "answer": "Selects the MCU type, bootloader offset and clock reference for building Klipper. Never reuse a firmware binary from another board or revision. The generated FIRMWARE.md lists the exact make menuconfig values and flash commands.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#mainboards"
+  },
+  {
+    "id": "psu_voltage",
+    "title": "Motor supply voltage",
+    "keywords": ["48v", "24v", "psu", "power supply", "hv", "high voltage", "driver"],
+    "answer": "24 V is the default: one supply runs the motors, board, bed and fans. 48 V is offered only when the board's data records HV-rated drivers for its HV sockets; the generator then configures TMC5160 for those sockets. The 48 V rail feeds the HV driver sockets only, so the board input, bed and fans still need a 24 V supply, and WIRING_AND_BOM.md sizes both rails with their own fuse and wire. Set the board's driver voltage jumpers to HV, bond the 48 V supply's 0 V to the 24 V rail's 0 V, and never connect 48 V to VIN.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#mainboards"
+  },
+  {
+    "id": "carriage",
+    "title": "Carriage wiring",
+    "keywords": ["carriage", "toolhead", "tool-lite", "direct", "can", "wiring"],
+    "answer": "Direct wiring runs the toolhead's parts to the printer mainboard. Fly Tool-Lite is a CAN carriage board; the extruder, fans and probe sit on the Tool-Lite MCU, and your toolchanger's config generator adds the [mcu toolhead] section with the CAN UUID. Tool-Lite is CAN only.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#carriage"
+  },
+  {
+    "id": "connection",
+    "title": "Data link",
+    "keywords": ["connection", "can", "usb", "auto", "bus"],
+    "answer": "The data link for the Tool-Lite carriage board. Auto picks CAN, which is the only link Tool-Lite supports: the board uses the mainboard's native CAN bus, or a USB-to-CAN adapter when the board has none. The host-side CAN setup is listed in WIRING_AND_BOM.md.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#carriage"
+  },
+  {
+    "id": "can_adapter",
+    "title": "USB-to-CAN adapter",
+    "keywords": ["can adapter", "usb to can", "u2c", "utoc", "ucan", "bridge"],
+    "answer": "Needed only when the mainboard has no native CAN bus. Pick the adapter wired between the host and the Tool-Lite board; the generator records it in the bundle and labels the host-side CAN setup. Boards with native CAN do not need one.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#carriage"
+  },
+  {
+    "id": "leveling",
+    "title": "Leveling method",
+    "keywords": ["leveling", "qgl", "quad gantry level", "z tilt", "gantry"],
+    "answer": "Follows the gantry style: a flying gantry uses QUAD_GANTRY_LEVEL and a fixed gantry with a moving bed uses Z_TILT_ADJUST. The two cannot be mixed, so the form shows the one that matches your gantry.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "bed_mesh",
+    "title": "Bed mesh",
+    "keywords": ["bed mesh", "mesh", "bed_mesh_calibrate", "leveling"],
+    "answer": "On adds [bed_mesh] to essential_macros.cfg and BED_MESH_CALIBRATE in PRINT_START when a Z probe is fitted. Off omits both, for a printer that levels only or meshes by hand.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "probe",
+    "title": "Probe or sensor",
+    "keywords": ["probe", "omron", "d2f", "inductive", "bltouch", "beacon", "cartographer", "sensorless"],
+    "answer": "What finds the bed height. The list includes the stock YUDX toolchanger Omron D2F-01 microswitch (yudx_omron): normally closed with a pull-up, starting offsets X 3 and Y 12 from the upstream Klipper example, so measure them and z_offset on your printer. The switch button sits above the nozzle: never home Z, level or mesh with a tool mounted. none means no Z probe: physical Z endstop and X/Y endstops. sensorless is no Z probe plus TMC stall homing for X/Y. Both omit the probe and bed mesh sections.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "probe_offsets",
+    "title": "Probe X and Y offsets",
+    "keywords": ["offset", "probe offset", "x offset", "y offset", "nozzle"],
+    "answer": "The probe's trigger position relative to the nozzle in millimetres. Blank uses the selected probe's default. Measure them on your machine; a wrong offset shifts the mesh and the probe area. The z_offset is set on the printer with PROBE_CALIBRATE or the probe's own procedure.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "probe_pins",
+    "title": "Probe pins",
+    "keywords": ["pin", "probe pin", "control pin", "bltouch", "board default"],
+    "answer": "The probe signal pin and, for a BLTouch, its control pin. Blank uses the board's default pin from the mainboard data; the hint under the field shows that default. Override only if your board revision or wiring uses another pin.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "leveling_geometry",
+    "title": "Leveling geometry overrides",
+    "keywords": ["gantry corners", "z positions", "level points", "probe points", "geometry"],
+    "answer": "Gantry corners for a flying gantry (two x,y corner pairs) or Z motor positions for a fixed gantry (one x,y pair per Z motor), plus the probe points, written as pairs separated by semicolons, for example 0,0;300,0;300,300;0,300. Blank uses the geometry derived from the bed, build area and gantry style. Enter measured values only when the derived geometry does not match the frame.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "z_rotation_distance",
+    "title": "Z rotation distance",
+    "keywords": ["z", "rotation distance", "leadscrew", "belt", "mm per turn"],
+    "answer": "How far Z moves in one motor turn: 8 mm for a TR8x8 leadscrew and 40 mm for the flying gantry belts. Blank keeps the printer profile value. A wrong value scales every Z move and ruins the first layer.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "z_gear_ratio",
+    "title": "Z gear ratio",
+    "keywords": ["z", "gear", "ratio", "belt", "80:16"],
+    "answer": "The belt or gear reduction between the Z motor and the screw or belt, written like 80:16 (80 teeth driven by a 16-tooth pulley). A flying gantry uses 80:16; a directly coupled leadscrew has none. Blank keeps the printer profile value; none removes it.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "max_velocity",
+    "title": "X/Y max velocity",
+    "keywords": ["velocity", "speed", "xy", "mm/s", "motion"],
+    "answer": "The ceiling for X and Y move speed in mm/s; Klipper applies one value to both axes. A CoreXY frame usually runs 300-500 mm/s, but frame rigidity and hotend flow set the real limit. Set the value the slower axis can hold. Blank keeps the printer profile value.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "max_accel",
+    "title": "X/Y max acceleration",
+    "keywords": ["accel", "acceleration", "xy", "mm/s2", "motion"],
+    "answer": "X and Y acceleration in mm/s squared; Klipper applies one value to both axes. Higher values print faster but cause ringing and skipped steps; 3000-8000 is typical once input shaping is tuned. Set the lower of the two axis recommendations. Blank keeps the printer profile value.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "max_z_velocity",
+    "title": "Z max velocity",
+    "keywords": ["z", "velocity", "speed", "bed", "mm/s"],
+    "answer": "Top Z speed in mm/s. Keep it low (8-15 mm/s) on a moving bed so the bed does not shift; a flying gantry can go faster. Blank keeps the printer profile value.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "max_z_accel",
+    "title": "Z max acceleration",
+    "keywords": ["z", "accel", "acceleration", "bed", "mm/s2"],
+    "answer": "Z acceleration in mm/s squared. 200-500 is typical; too high can make the gantry shudder or skip steps on a leadscrew-driven bed. Blank keeps the printer profile value.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "square_corner_velocity",
+    "title": "Square corner velocity",
+    "keywords": ["square", "corner", "junction", "velocity", "speed"],
+    "answer": "How much speed Klipper keeps through a corner, in mm/s. Lower values square the corners but slow the print; 5-10 is typical for CoreXY. Blank keeps the printer profile value.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "xy_homing",
+    "title": "XY homing",
+    "keywords": ["homing", "endstop", "sensorless", "stall", "diag", "xy"],
+    "answer": "With endstops uses physical switches. By motor stall uses the TMC StallGuard DIAG pins; tune the driver threshold and test carefully. Sensorless homing is not available for AWD, which needs wired X and Y endstops. The stall pin fields override the board's DIAG pins only if you wire them differently.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
+  },
+  {
+    "id": "z_homing",
+    "title": "Z homing",
+    "keywords": ["z", "homing", "probe", "endstop", "safe_z_home"],
+    "answer": "With the probe homes Z through the probe's virtual endstop, and [safe_z_home] moves to the bed centre first. With a Z endstop homes on a physical switch. When the probe is none or sensorless, Z must home on the physical switch.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "z_endstop_position",
+    "title": "Z switch position",
+    "keywords": ["z switch", "endstop", "position", "bed centre", "x", "y"],
+    "answer": "Where the toolhead moves before Z homes on a physical switch. Bed centre is the default and suits a switch under the bed; choose Custom and enter the measured X and Y only when the switch is elsewhere. The choice only applies when Z homes on the switch, not with the probe.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#leveling-and-bed-mesh"
+  },
+  {
+    "id": "starters",
+    "title": "Essential start macros",
+    "keywords": ["starter", "macro", "print_start", "print_end", "bed mesh", "input shaper"],
+    "answer": "Yes adds essential_macros.cfg next to printer.cfg, which printer.cfg includes. It contains PRINT_START (heat and bed soak, home, level, bed mesh), PRINT_END, a calculated [bed_mesh] and commented [input_shaper] values. Tune them for your slicer. No gives only the machine configuration, so add your own start and end macros.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "bed_soak",
+    "title": "Bed heat soak",
+    "keywords": ["bed", "soak", "heat", "wait", "print_start", "seconds"],
+    "answer": "Seconds PRINT_START waits after the bed reaches temperature before homing and meshing, so the frame and bed settle. 120 s is the default and 0 skips the soak.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  },
+  {
+    "id": "output_name",
+    "title": "Bundle name",
+    "keywords": ["name", "output", "folder", "download", "artifact"],
+    "answer": "Names the output folder and the downloaded files. Only letters, numbers, hyphens and underscores are kept; other characters become underscores. It does not change the config contents.",
+    "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
+  }
+]

@@ -22,6 +22,7 @@ const SHELL = [
   './data/mains.json',
   './data/thermistors.json',
   './data/flags.json',
+  './chat-knowledge.json',
   './generate.py',
   './yudxcfg/__init__.py',
   './yudxcfg/flags.py',

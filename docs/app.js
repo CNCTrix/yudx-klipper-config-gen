@@ -8,12 +8,46 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
 let data = {};
 let rawData = {};
 let code = {};
+let knowledge = [];
 let pyodide = null;
 let pyStderr = [];
 let pyStdout = [];
 let step = 0;
 
 const DEFAULT_MOTION_MOTOR = 'nema17_1_5';
+
+const helpMap = {
+  printer: 'printer', gantry_style: 'gantry_style', xy_drive: 'xy_drive',
+  bed: 'bed_size', custom_bed_size: 'bed_size', z_motors: 'z_motors',
+  motor_x: 'motion_motors', motor_y: 'motion_motors', motor_z: 'motion_motors',
+  rated_x: 'rated_current', rated_y: 'rated_current', rated_z: 'rated_current',
+  enclosed: 'enclosure', chamber_temp: 'chamber_temp',
+  bed_power: 'bed_power', mains: 'mains', bed_watts: 'bed_watts',
+  bed_thermistor: 'bed_thermistor', filament: 'filament', xy_pulley: 'xy_pulley',
+  build_x: 'build_area', build_y: 'build_area', build_z: 'build_area',
+  frame_outer_x: 'frame_fit', frame_outer_y: 'frame_fit', frame_outer_z: 'frame_fit',
+  frame_inner_x: 'frame_fit', frame_inner_y: 'frame_fit', frame_inner_z: 'frame_fit',
+  frame_rail_x: 'frame_fit', frame_rail_y: 'frame_fit',
+  frame_gantry_x: 'frame_fit', frame_gantry_y: 'frame_fit',
+  frame_extrusion_width: 'frame_fit', frame_margin: 'frame_fit',
+  board: 'mainboard', variant: 'board_variant', firmware: 'firmware',
+  psu_voltage: 'psu_voltage',
+  carriage: 'carriage', connection: 'connection', can_adapter: 'can_adapter',
+  leveling: 'leveling', bed_mesh: 'bed_mesh', probe: 'probe',
+  gantry_corners: 'leveling_geometry', z_positions: 'leveling_geometry',
+  level_points: 'leveling_geometry',
+  z_rotation_distance: 'z_rotation_distance', z_gear_ratio: 'z_gear_ratio',
+  max_velocity: 'max_velocity', max_accel: 'max_accel',
+  max_z_velocity: 'max_z_velocity', max_z_accel: 'max_z_accel',
+  square_corner_velocity: 'square_corner_velocity',
+  probe_x_offset: 'probe_offsets', probe_y_offset: 'probe_offsets',
+  probe_pin: 'probe_pins', probe_control_pin: 'probe_pins',
+  xy_homing: 'xy_homing', xy_diag_x: 'xy_homing', xy_diag_y: 'xy_homing',
+  z_homing: 'z_homing',
+  z_endstop_position: 'z_endstop_position', z_endstop_x: 'z_endstop_position',
+  z_endstop_y: 'z_endstop_position',
+  starters: 'starters', bed_soak: 'bed_soak', output_name: 'output_name',
+};
 
 const numericFields = {
   custom_bed_size: { label: 'Bed size', positive: true },
@@ -173,10 +207,37 @@ function bindText(id, key) {
   element.addEventListener('change', apply);
 }
 
+function helpButton(fieldId) {
+  const topic = helpMap[fieldId];
+  if (!topic) return '';
+  return ` <button type="button" class="help" data-field="${fieldId}" data-topic="${topic}" title="Show a short explanation" aria-label="Explain this choice">?</button>`;
+}
+
+function bindHelpButtons() {
+  document.querySelectorAll('.help').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const box = $(`help-${button.dataset.field}`);
+      if (!box) return;
+      if (!box.hidden) { box.hidden = true; return; }
+      const entry = knowledge.find((item) => item.id === button.dataset.topic);
+      if (!entry) return;
+      box.innerHTML = `<strong>${escapeHtml(entry.title)}</strong>` +
+        `<p>${escapeHtml(entry.answer)}</p>` +
+        (entry.link
+          ? `<a href="${entry.link}" target="_blank" rel="noopener">More detail</a>`
+          : '');
+      box.hidden = false;
+    });
+  });
+}
+
 function field(id, label, control, hint) {
-  return `<div class="field"><label for="${id}">${escapeHtml(label)}</label>${control}` +
+  return `<div class="field"><label for="${id}">${escapeHtml(label)}${helpButton(id)}</label>${control}` +
     (hint ? `<p class="hint">${escapeHtml(hint)}</p>` : '') +
-    `<p class="field-error" id="error-${id}" hidden></p></div>`;
+    `<p class="field-error" id="error-${id}" hidden></p>` +
+    `<div class="help-box" id="help-${id}" hidden></div></div>`;
 }
 
 function select(id, label, options, value, hint) {
@@ -528,6 +589,7 @@ async function boot() {
       mains: rawData.mains.mains,
       thermistors: rawData.thermistors.thermistors,
     };
+    knowledge = await (await fetch('./chat-knowledge.json')).json();
 
     const sources = [
       './generate.py',
@@ -1064,6 +1126,7 @@ function renderStep() {
   const current = list[step];
   if (!current) { step = 0; return; }
   current.render();
+  bindHelpButtons();
   $('progress').textContent = `${step + 1} / ${list.length} - ${current.title}`;
   $('back').disabled = step === 0;
   const last = step === list.length - 1;

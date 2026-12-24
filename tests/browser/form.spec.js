@@ -67,6 +67,20 @@ test('the form loads with the YUDX printer catalog', async ({ page }) => {
   expect(drives).toEqual(['ab', 'awd']);
 });
 
+test('help buttons explain each choice', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('#wizard')).toBeVisible();
+  const button = page.locator('.help[data-field="gantry_style"]');
+  await expect(button).toBeVisible();
+  await button.click();
+  const box = page.locator('#help-gantry_style');
+  await expect(box).toBeVisible();
+  await expect(box).toContainText('Gantry style');
+  await expect(box.locator('a')).toHaveAttribute('href', /yudx-klipper-config-gen/);
+  await button.click();
+  await expect(box).toBeHidden();
+});
+
 test('step 1 switches gantry style, printer style, AWD and Z motor counts', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.locator('#wizard')).toBeVisible();

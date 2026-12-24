@@ -21,6 +21,9 @@ power
    and download name
 5. Review and download
 
+Every field has a **?** button that explains what the choice does and links to
+the related guide.
+
 The output is a machine-only config: the extruder, hotend fan, part fans and LEDs
 come from your toolchanger's config generator, not from this one. The form
 downloads `printer.cfg`, `essential_macros.cfg`, `FIRMWARE.md`, `VERIFY.md`,

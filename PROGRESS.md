@@ -82,7 +82,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   (wire the boards) and `wiring/README.md` for their fuses and PSU, including a
   separate heater-board supply (negatives bonded at one point, positives never
   in parallel). The "printer side only" disclaimer sits at the top of the page
-  in the `#notice` banner (not in the middle of Step 1). 76 flags. Step 2
+  in the `#notice` banner (not in the middle of Step 1). Every field label has a
+  corexy-style **?** button that opens a short explanation from
+  `docs/chat-knowledge.json` (43 topics, each with a guide link; cached in
+  `sw.js`). 76 flags. Step 2
   shows every board with board version, firmware option and 24/48 V supply
   choice. Step 4 shows the leveling method (QGL or
   Z tilt by gantry style), bed mesh on/off, probe/homing, and Advanced
@@ -120,6 +123,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   point to yudx-klipper Step 2 and `wiring/README.md`.
 - Done (2026-12-24): the full corexy motion-motor catalog is copied into
   `data/motion_motors.json` (and the `docs/` copy), keeping the old YUDX entries.
+- Done (2026-12-24): corexy-style **?** help buttons on every field, using the
+  same `helpMap` / `chat-knowledge.json` pattern; YUDX-specific answers (machine
+  only, flying/fixed gantry, AWD, 19 boards, 24/48 V, Tool-Lite, Omron probe,
+  printer-side budget).
 - Still different on purpose: corexy has more wizard fields (extruder, hotend
   fan, part fans, LEDs, probe offsets, etc.) that yudx leaves to the toolchanger
   generator. Corexy's bed-vs-aux PSU split remains corexy-only; yudx points to
@@ -145,10 +152,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   Live smoke test and pages build and deployment all passed.
 - Disclaimer move to the page-top notice (commit `bdbe5a6`): browser tests and
   live smoke passed.
-- Motor catalog: 41 unit tests pass; CLI with `ldo_42sth40_2004mah` writes
-  `full_steps_per_rotation: 400`, and `--enclosed --chamber-temp 70` with that
-  motor warns it is not covered. `docs/data/motion_motors.json` is byte-equal.
-  CI checked after push.
+- Motor catalog (`85fd447`): CI unit tests passed on Ubuntu and Windows and
+  browser/live smoke/Pages passed; two macOS jobs were cancelled by the runner
+  (not a test failure), 41 unit tests pass locally.
+- Help buttons: `node --check docs/app.js` passes; a check confirmed all 69
+  helpMap field ids map to an existing topic and all 43 topics are used. A new
+  browser test (`help buttons explain each choice`) runs only in CI (Playwright
+  still cannot launch on this PC). CI checked after push.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -156,6 +166,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI (unit, browser, live smoke, Pages) after the motor-catalog push. The
-Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
-sudo); CI covers it.
+Check CI (unit, browser, live smoke, Pages) after the help-buttons push,
+including the new browser test. The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it.
