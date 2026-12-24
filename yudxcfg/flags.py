@@ -465,16 +465,6 @@ FLAGS: dict[str, dict[str, Any]] = {
         'dest': 'bed_watts',
         'append': False,
     },
-    'hotend-watts': {
-        'type': 'number',
-        'default': None,
-        'choices': [],
-        'form_step': 0,
-        'actions_input': False,
-        'help': 'Hotend heater cartridge rating in W (each tool); blank assumes 100 W per heater.',
-        'dest': 'hotend_watts',
-        'append': False,
-    },
     'psu-voltage': {
         'type': 'choice',
         'default': '24',

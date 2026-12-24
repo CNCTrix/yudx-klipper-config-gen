@@ -761,6 +761,321 @@ def render_macros_cfg(selection: Selection, generated_on: str | None = None) -> 
     return "\n".join(out).rstrip() + "\n"
 
 
+# Conservative continuous ampacity for copper in a bundled harness (the NEC
+# 60-75 °C column), not the higher free-air chassis ratings. A load at or below
+# the number may use that gauge, and a fuse may never exceed it.
+WIRE_GAUGES = (
+    (7, "18 AWG"), (10, "16 AWG"), (15, "14 AWG"), (20, "12 AWG"),
+    (30, "10 AWG"), (40, "8 AWG"), (55, "6 AWG"), (70, "4 AWG"),
+)
+STANDARD_PSU_WATTS = (250, 300, 350, 500, 600, 750, 1000)
+HV_PSU_WATTS = (200, 350, 500)
+FUSE_SIZES = (5, 6, 10, 13, 15, 16, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200)
+# Standard inlet fuse/breaker sizes, in amps.
+MAINS_FUSES = (5.0, 6.3, 10.0, 13.0, 15.0, 16.0, 20.0, 25.0)
+# Most boards switch the bed through a 10 A (12 A peak) MOSFET even when the
+# supply behind it is larger. `supply.bed_output_amps` overrides this.
+DEFAULT_BED_OUTPUT_AMPS = 10.0
+WIRE_BASIS = (
+    "Wire gauges are conservative bundled-harness ampacities (60-75 °C "
+    "insulation), not free-air chassis ratings."
+)
+YUDX_WIRING_STEP_URL = (
+    "https://github.com/CNCTrix/yudx-klipper/blob/main/docs/"
+    "getting-started-step-02-wire-the-boards.md"
+)
+YUDX_WIRING_URL = "https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md"
+
+
+def _wire_for(amps: float) -> str:
+    for limit, gauge in WIRE_GAUGES:
+        if amps <= limit:
+            return gauge
+    return "larger than 4 AWG"
+
+
+def _next_fuse(amps: float) -> str:
+    for size in FUSE_SIZES:
+        if amps <= size:
+            return str(size)
+    return str(FUSE_SIZES[-1])
+
+
+def _fuse_and_wire(amps: float, headroom: float = 1.25) -> tuple[str, str]:
+    """A fuse just above the load and wire that the fuse cannot overheat."""
+    fuse = _next_fuse(max(amps, 0.1) * headroom)
+    return fuse, _wire_for(float(fuse))
+
+
+def _mains_values(sel: Selection) -> tuple[float, str]:
+    """Mains voltage and frequency for the AC bed parts and the PSU note."""
+    mains = sel.mains or {}
+    return float(mains.get("voltage") or 230), str(mains.get("frequency") or "50")
+
+
+def _mains_label(sel: Selection) -> str:
+    volts, hz = _mains_values(sel)
+    return str((sel.mains or {}).get("label") or f"{volts:g} V / {hz} Hz")
+
+
+def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
+    """Mains draw of the supplies and bed, with an inlet fuse and circuit check."""
+    volts, hz = _mains_values(sel)
+    psu_watts = budget["recommended"] + budget.get("hv_recommended", 0)
+    # Supplies are typically 85-90 % efficient; use the conservative end.
+    amps = psu_watts / (volts * 0.85)
+    wanted = max(amps, 0.1) * 1.25
+    fuse = next(
+        (size for size in MAINS_FUSES if wanted <= size),
+        float((int(wanted) // 5 + 1) * 5),
+    )
+    mains_id = str((sel.mains or {}).get("id") or "")
+    circuit = 20.0 if mains_id == "na_240_60" else (15.0 if volts <= 127 else 16.0)
+    next_circuit = next(
+        (size for size in (10.0, 15.0, 16.0, 20.0, 30.0, 32.0) if size > circuit),
+        32.0,
+    )
+    bed = float(sel.bed_watts) if sel.bed_power == "ac" else 0.0
+    load = (psu_watts + bed) / (volts * 0.85)
+    lines = [
+        f"- The supply draws about {amps:.1f} A at {volts:g} V / {hz} Hz "
+        f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little less); "
+        f"fit a {fuse:g} A inlet fuse or breaker.",
+    ]
+    if load > circuit * 0.8:
+        lines.append(
+            f"- The bed and supply together draw about {load:.1f} A on the mains, "
+            f"over the 80 % rule for a {circuit:g} A branch at {volts:g} V; use a "
+            f"{next_circuit:g} A circuit (or a smaller bed) instead."
+        )
+    return {"volts": volts, "hz": hz, "watts": psu_watts, "amps": amps,
+            "fuse": fuse, "circuit": circuit, "load": load, "lines": lines}
+
+
+def _power_budget(sel: Selection) -> dict[str, Any]:
+    """Planning budget for the printer-side 24 V (and 48 V) rails.
+
+    Printer side only: the eight hotend heaters and their heater boards draw
+    from the YUDX heater boards and are sized in yudx-klipper Step 2.
+    """
+    bed = float(sel.bed_watts) if sel.bed_power == "dc" else 0.0
+    pins = sel.pins or {}
+    toolhead = sel.carriage == "tool-lite"
+    xy_motors = 2 if sel.xy_drive == "ab" else 4
+    motors = xy_motors + sel.z_motors + 1
+    motor_watts = motors * 7
+    controller_fan = 5 if pins.get("controller_fan_pin") else 0
+    # Toolhead part fan and hotend fan run from the mainboard or the Tool-Lite,
+    # both fed from the printer 24 V supply.
+    toolhead_fans = 10
+    fans = controller_fan + toolhead_fans
+    electronics = 20 + (3 if toolhead else 0)
+    hv = sel.psu_voltage == "48"
+    hv_roles = list(sel.hv_roles or []) if hv else []
+    hv_motors = len(hv_roles)
+    hv_watts = hv_motors * 7
+    lv_motor_watts = motor_watts - hv_watts
+    total = bed + lv_motor_watts + fans + electronics
+    # Size for an 80 % continuous load (1 / 0.8 = 1.25).
+    headroom = 1.25
+
+    def size_for(watts: float) -> int:
+        wanted = watts * headroom
+        return next(
+            (size for size in STANDARD_PSU_WATTS if wanted <= size),
+            int((wanted + 99) // 100 * 100),
+        )
+
+    recommended = size_for(total)
+    aux_total = total - bed
+    aux_recommended = size_for(aux_total)
+    hv_recommended = 0
+    if hv:
+        hv_recommended = next(
+            (size for size in HV_PSU_WATTS if hv_watts * headroom <= size),
+            int((hv_watts * headroom + 49) // 50 * 50),
+        )
+    bed_amps = bed / 24.0
+    bed_fuse, bed_wire = _fuse_and_wire(bed_amps) if bed else ("", "")
+    board_branch_watts = (
+        electronics
+        + controller_fan
+        + lv_motor_watts
+        - (7 if toolhead else 0)
+        + (0 if toolhead else toolhead_fans)
+    )
+    # A mainboard branch never needs less than a 10 A fuse in practice.
+    board_fuse, board_wire = _fuse_and_wire(max(board_branch_watts / 24.0, 8.0))
+    toolhead_amps = 0.0
+    if toolhead:
+        toolhead_amps = (toolhead_fans + 7) / 24.0 + 1.5
+    toolhead_fuse, toolhead_wire = (
+        _fuse_and_wire(toolhead_amps) if toolhead else ("", "")
+    )
+    psu_fuse, psu_wire = _fuse_and_wire(recommended / 24.0, 1.2)
+    aux_fuse, aux_wire = _fuse_and_wire(aux_recommended / 24.0)
+    hv_fuse, hv_wire = _fuse_and_wire(hv_watts / 48.0) if hv else ("", "")
+    ac_fuse, ac_wire, ac_ssr = "", "", 0
+    if sel.bed_power == "ac":
+        volts, _ = _mains_values(sel)
+        ac_amps = float(sel.bed_watts) / volts
+        ac_fuse = _next_fuse(max(ac_amps, 0.1) * 1.25)
+        ac_wire = _wire_for(float(ac_fuse))
+        # A zero-cross SSR is usually derated heavily by its heatsink, so a
+        # 25 A part is the sensible minimum even for a small bed.
+        ac_ssr = max(25, int(ac_fuse))
+    supply = sel.board.get("supply") or {}
+    bed_output_amps = float(supply.get("bed_output_amps", DEFAULT_BED_OUTPUT_AMPS))
+    return {
+        "bed": bed,
+        "bed_amps": bed_amps,
+        "bed_fuse": bed_fuse,
+        "bed_wire": bed_wire,
+        "bed_output_amps": bed_output_amps,
+        "needs_bed_mosfet": sel.bed_power == "dc" and bed_amps > bed_output_amps,
+        "motors": motors,
+        "motor_watts": motor_watts,
+        "controller_fan": controller_fan,
+        "toolhead_fans": toolhead_fans,
+        "fans": fans,
+        "electronics": electronics,
+        "total": total,
+        "headroom": headroom,
+        "recommended": recommended,
+        "psu_fuse": psu_fuse,
+        "psu_wire": psu_wire,
+        "board_fuse": board_fuse,
+        "board_wire": board_wire,
+        "toolhead_amps": toolhead_amps,
+        "toolhead_fuse": toolhead_fuse,
+        "toolhead_wire": toolhead_wire,
+        "aux_total": aux_total,
+        "aux_recommended": aux_recommended,
+        "aux_fuse": aux_fuse,
+        "aux_wire": aux_wire,
+        "ac_fuse": ac_fuse,
+        "ac_wire": ac_wire,
+        "ac_ssr": ac_ssr,
+        "hv": hv,
+        "hv_motors": hv_motors,
+        "hv_roles": hv_roles,
+        "lv_motor_watts": lv_motor_watts,
+        "hv_watts": hv_watts,
+        "hv_fuse": hv_fuse,
+        "hv_wire": hv_wire,
+        "hv_recommended": hv_recommended,
+        "total_amps": total / 24.0,
+        "recommended_amps": recommended / 24.0,
+        "aux_amps": aux_recommended / 24.0,
+        "hv_amps": hv_recommended / 48.0 if hv else 0.0,
+    }
+
+
+def _bed_wiring_lines(sel: Selection) -> list[str]:
+    watts = float(sel.bed_watts)
+    bed_pin = (sel.pins.get("bed") or {}).get("heater_pin")
+    sensor_pin = (sel.pins.get("bed") or {}).get("sensor_pin")
+    if sel.bed_power == "ac":
+        volts, hz = _mains_values(sel)
+        amps = watts / volts
+        fuse, _ = _fuse_and_wire(amps)
+        ssr = max(25, int(fuse))
+        return [
+            "### AC bed: mains silicone heater through an SSR",
+            "",
+            f"The bed is a {watts:g} W mains heater, so it is not connected to the "
+            f"24 V rail. On your {volts:g} V / {hz} Hz supply it draws {amps:.1f} A.",
+            "",
+            f"The wattage is the heater's rating at {volts:g} V. A heater rated for "
+            "another mains voltage delivers that voltage ratio squared of its "
+            "rating, so check the label before relying on the number above.",
+            "",
+            "| Part | Requirement |",
+            "| --- | --- |",
+            f"| SSR | At least {ssr} A at {volts:g} V, zero-cross type, on a heatsink |",
+            f"| Fuse or breaker | {fuse} A on the live conductor, matched to the mains wire |",
+            "| Mains wire | 14 AWG minimum (or the local code minimum), with a protective earth conductor |",
+            "| Earth | Bond the bed plate and the frame to protective earth |",
+            "| Thermal fuse | Fit one against the bed if the heater does not have one |",
+            "",
+            "**Wiring**",
+            "",
+            "1. Mains live -> fuse or breaker -> SSR load terminal 1.",
+            "2. SSR load terminal 2 -> bed heater live.",
+            "3. Mains neutral -> bed heater neutral.",
+            "4. Protective earth -> bed plate and frame, on bare metal.",
+            f"5. Mainboard `{bed_pin}` (BED output) -> SSR `DC+`; mainboard GND -> SSR `DC-`.",
+            "   Check the SSR control range (3-32 V DC is typical).",
+            f"6. Bed thermistor -> `{sensor_pin}` and GND; the thermistor has no polarity.",
+            "",
+            "`printer.cfg` keeps `max_power: 0.6`, which limits the bed to 60 % duty. "
+            "That is deliberate and does not change any of the wiring above.",
+        ]
+    amps = watts / 24.0
+    fuse, wire = _fuse_and_wire(amps)
+    supply = sel.board.get("supply") or {}
+    bed_output = float(supply.get("bed_output_amps", DEFAULT_BED_OUTPUT_AMPS))
+    bed_output_watts = bed_output * 24.0
+    bed_output_text = f"{bed_output_watts:g} W ({bed_output:g} A at 24 V)"
+    bed_source = (
+        ""
+        if "bed_output_amps" in supply
+        else "; the board's rating is not recorded, so this is the planning threshold"
+    )
+    mosfet = amps > bed_output
+    mosfet_row = (
+        f"| Bed MOSFET | Required: the bed draws {watts:g} W at 24 V ({amps:.1f} A), "
+        f"above the board's {bed_output_text} BED output{bed_source}. Fit an external "
+        f"MOSFET or SSR rated for at least {fuse} A |"
+        if mosfet
+        else f"| Bed MOSFET | Not needed: the bed draws {watts:g} W at 24 V "
+        f"({amps:.1f} A), within the board's {bed_output_text} BED output{bed_source} |"
+    )
+    lines = [
+        "### DC bed: 24 V heater through the BED output",
+        "",
+        f"The bed is a {watts:g} W 24 V heater and draws {amps:.1f} A. It is the "
+        "largest load in the printer.",
+        "",
+        "| Part | Requirement |",
+        "| --- | --- |",
+        f"| Fuse | {fuse} A on the positive lead, close to the supply (the next "
+        "standard size above 1.25x the draw, no larger than the wire's rating) |",
+        f"| Wire | {wire} minimum for the {fuse} A fuse |",
+        f"| Connector | Rated for at least {fuse} A, the fuse rating (XT60, Anderson "
+        "or a terminal block, not a JST) |",
+        mosfet_row,
+        "| Thermal fuse | Fit one against the bed if the heater does not have one |",
+        "",
+        "**Wiring**",
+        "",
+        "1. 24 V supply + -> fuse -> bed heater +.",
+        f"2. Bed heater - -> mainboard `{bed_pin}` (BED-, the output switches the low side).",
+    ]
+    if mosfet:
+        lines.append(
+            f"3. This bed draws {watts:g} W at 24 V ({amps:.1f} A), above the "
+            f"board's {bed_output_text} BED output{bed_source}: wire the bed through "
+            f"an external MOSFET or SSR rated for at least {fuse} A and drive it "
+            "from the BED output instead."
+        )
+    else:
+        lines.append(
+            "3. If the mainboard's BED output is rated below the bed wattage at 24 V, "
+            "wire the bed through an external MOSFET or SSR and drive that from the "
+            "same BED output."
+        )
+    lines += [
+        f"4. Bed thermistor -> `{sensor_pin}` and GND; the thermistor has no polarity.",
+        "",
+        WIRE_BASIS,
+        "",
+        "Keep the 24 V bed wiring short and separate from signal wiring; a loose "
+        "bed connection is a fire risk, so crimp and strain-relieve it properly.",
+    ]
+    return lines
+
+
 def render_firmware_md(selection: Selection, generated_on: str | None = None) -> str:
     """Render FIRMWARE.md - MCU, bootloader, clock reference, driver settings,
     bed/build area, CAN/USB setup, pin-data sources, compatibility warnings."""
@@ -898,11 +1213,16 @@ def render_firmware_md(selection: Selection, generated_on: str | None = None) ->
             "",
         ])
 
+    budget = _power_budget(sel)
     out.extend([
         "## Power budget",
-        f"- Bed heater: {sel.bed_watts or 'TBD'} W",
-        f"- Hotend heater: {sel.hotend_watts or 'TBD'} W (per heater)",
+        f"- Bed heater: {sel.bed_watts or 'TBD'} W "
+        f"({'AC mains' if sel.bed_power == 'ac' else '24 V DC'})",
+        f"- Printer 24 V supply: {budget['recommended']} W or more (printer side only)",
         f"- PSU voltage: {sel.psu_voltage} V",
+        "- Hotend heaters and heater boards: not in this budget; see yudx-klipper "
+        f"[Step 2 - Wire the boards]({YUDX_WIRING_STEP_URL}) and "
+        f"[Wiring and power]({YUDX_WIRING_URL}).",
         "",
         "## Compatibility warnings",
         "",
@@ -1119,26 +1439,168 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
     else:
         out.append("- Direct wiring: the toolhead harness runs to the mainboard; no CAN board is fitted.")
 
+    budget = _power_budget(sel)
+    mains_supply = _mains_supply(sel, budget)
     out.extend([
         "",
-        "## Power budget",
+        "## Power budget (printer side)",
         "",
-        "| Component | Power | Current (24V) |",
-        "|-----------|-------|---------------|",
-        f"| Bed heater | {sel.bed_watts or 'TBD'} W | ~{int((float(sel.bed_watts) if sel.bed_watts else 360) / 24)} A |",
-        f"| Hotend heaters | {sel.hotend_watts or 'TBD'} W (per heater) | ~{int((float(sel.hotend_watts) if sel.hotend_watts else 48) / 24)} A (each) |",
-        f"| MCU + electronics | ~5-10 W | ~0.2-0.4 A |",
-        f"| Motors (4 stepper) | ~20-40 W | ~0.8-1.7 A |",
-        "| **Total estimated** | **~150-250 W** | **~6-10 A** |",
+        "This budget covers the printer mainboard side only: the bed heater (when "
+        "DC), the X, Y, Z and extruder steppers, the fans and the electronics. The "
+        "eight hotend heaters and their heater boards draw from the YUDX heater "
+        "boards and are not part of this budget; see \"Hotend heater boards (YUDX)\" "
+        "below.",
+        "",
+        "| Load | Watts | Note |",
+        "| --- | --- | --- |",
+    ])
+    if sel.bed_power == "dc":
+        out.append(
+            f"| Bed heater | {budget['bed']:.0f} | {budget['bed_amps']:.1f} A at 24 V |"
+        )
+    else:
+        out.append("| Bed heater | 0 | on mains, not on the 24 V supply |")
+    motor_note = "7 W each, planning allowance"
+    if budget["hv"]:
+        motor_note = (
+            f"7 W each; {budget['lv_motor_watts'] / 7:g} on 24 V, "
+            f"{budget['hv_motors']} on the 48 V rail"
+        )
+    out.extend([
+        f"| {budget['motors']} stepper motors | {budget['lv_motor_watts']:.0f} "
+        f"| {motor_note} |",
+        f"| Fans | {budget['fans']:.0f} | controller fan plus toolhead part and "
+        "hotend fans |",
+        f"| Mainboard and probe | {budget['electronics']:.0f} | electronics allowance |",
+        f"| **Total** | **{budget['total']:.0f}** | |",
+        f"| **At 80 % load** | **{budget['total'] * budget['headroom']:.0f}** | "
+        f"**{budget['recommended']} W at 24 V ({budget['recommended_amps']:.1f} A)** |",
+        "",
+        f"Use a 24 V supply rated for at least {budget['recommended']} W "
+        f"({budget['recommended_amps']:.1f} A) continuous. At full load the supply then "
+        "runs at no more than 80 % of its rating, which keeps it cool and leaves room "
+        "for modest growth; its own soft start handles inrush. Check that the "
+        "nameplate rating is continuous, not peak.",
+        "",
+        "Budget assumptions: 7 W per stepper at the configured run current (roughly "
+        "double at a 1.5 A/phase motor's rating), 5 W per fan, 20 W for the mainboard "
+        "and probe, and 3 W for the Tool-Lite board. Replace them with measured "
+        "values when you have them.",
+        "",
+    ])
+    if sel.bed_power == "dc" and budget["bed"] > 350:
+        out.extend([
+            f"The DC bed alone is {budget['bed']:g} W ({budget['bed_amps']:.1f} A). "
+            "Either size one supply for everything, as above, or give the bed its "
+            f"own supply of at least {budget['bed'] * budget['headroom']:.0f} W and run "
+            f"the rest on {budget['aux_recommended']} W "
+            f"({budget['aux_amps']:.1f} A), with the negatives bonded at one point.",
+            "",
+        ])
+    if budget["hv"]:
+        out.extend([
+            "### 48 V rail",
+            "",
+            f"The {len(budget['hv_roles'])} HV-rated stepper roles draw "
+            f"{budget['hv_watts']:.0f} W on the 48 V driver rail; the rest stay on "
+            "24 V.",
+            "",
+            f"Use a 48 V supply rated for at least {budget['hv_recommended']} W "
+            f"({budget['hv_amps']:.1f} A). Feed only the board's HV driver input; bond "
+            "the 48 V 0 V to the 24 V 0 V at one point and earth both chassis.",
+            "",
+        ])
+    branches = []
+    if budget["bed_fuse"]:
+        branches.append(f"bed {budget['bed_fuse']} A")
+    branches.append(f"mainboard {budget['board_fuse']} A")
+    if sel.carriage == "tool-lite":
+        branches.append(f"toolhead {budget['toolhead_fuse']} A")
+    out.extend([
+        "**24 V PSU wiring**",
+        "",
+        f"- PSU + -> main fuse or breaker of {budget['psu_fuse']} A -> a distribution "
+        "block or busbar.",
+        f"- Feed wire: {budget['psu_wire']} minimum for the {budget['psu_fuse']} A fuse.",
+        "- Fused branches from the block: " + ", ".join(branches) + ".",
+        "- The PSU's mains input needs its own fuse or switch, protective earth and a "
+        "strain-relieved compartment separate from the low-voltage side.",
+        f"- It must accept your {mains_supply['volts']:g} V / {mains_supply['hz']} Hz "
+        "supply: most supplies are 100-240 V, 50/60 Hz, and a 115/230 V selector "
+        "model must be set to the matching voltage.",
+        *mains_supply["lines"],
+        "- If the YUDX heater boards use their own 24 V supply, fuse their branches "
+        "separately and bond the two supply negatives at one point only. Never "
+        "parallel the positive outputs of two supplies (yudx-klipper Wiring and "
+        "power).",
+        "",
+        *_bed_wiring_lines(sel),
+        "",
+        "## Hotend heater boards (YUDX)",
+        "",
+        "The eight hotend heaters, the dock fans and any Tool-Lite board are powered "
+        "from the YUDX heater boards (one Pulsar3D Hydra or four Mellow Fly Micro 4 "
+        "boards), not from the mainboard. They are not part of the budget above.",
+        "",
+        "Their fuses, the 24 V branches and the PSU sizing (one supply for "
+        "everything, or a separate supply for the heater boards) are in the "
+        "yudx-klipper guide:",
+        "",
+        f"- [Step 2 - Wire the boards]({YUDX_WIRING_STEP_URL})",
+        f"- [Wiring and power]({YUDX_WIRING_URL})",
+        "",
+        "In short: every heater board needs its own fused 24 V branch (Hydra: one "
+        "5 A time-delay fuse; four Micro 4 boards: one 7.5 A or 10 A fuse per board). "
+        "A separate 24 V supply for the heater boards is allowed; bond the negatives "
+        "at one star point and never join the positive outputs.",
         "",
         "## Fusing recommendations",
         "",
-        "| Circuit | Fuse | Wire gauge |",
-        "|---------|------|------------|",
-        "| Bed heater | 10-15 A | 14-16 AWG |",
-        "| Hotend heaters (each) | 5 A | 16-18 AWG |",
-        "| Motors + electronics | 5 A | 16-18 AWG |",
-        "| Main supply | 20 A | 12 AWG |",
+        "| Circuit | Fuse | Wire gauge | Notes |",
+        "| --- | --- | --- | --- |",
+    ])
+    if sel.bed_power == "ac":
+        out.append(
+            f"| AC bed heater | {budget['ac_fuse']} A | {budget['ac_wire']} | mains "
+            f"live conductor; SSR at least {budget['ac_ssr']} A on a heatsink |"
+        )
+    else:
+        bed_note = (
+            "next standard size above 1.25x the bed draw"
+            if not budget["needs_bed_mosfet"]
+            else f"external MOSFET or SSR rated at least {budget['bed_fuse']} A "
+            "(bed above the board BED output)"
+        )
+        out.append(
+            f"| Bed heater (DC) | {budget['bed_fuse']} A | {budget['bed_wire']} "
+            f"| {bed_note} |"
+        )
+    out.append(
+        f"| Mainboard branch | {budget['board_fuse']} A | {budget['board_wire']} "
+        "| board, probe, controller fan |"
+    )
+    if sel.carriage == "tool-lite":
+        out.append(
+            f"| Toolhead branch | {budget['toolhead_fuse']} A "
+            f"| {budget['toolhead_wire']} | Tool-Lite CAN board |"
+        )
+    out.append(
+        f"| 24 V PSU feed | {budget['psu_fuse']} A | {budget['psu_wire']} "
+        "| main fuse before the distribution block |"
+    )
+    if budget["hv"]:
+        out.append(
+            f"| 48 V rail | {budget['hv_fuse']} A | {budget['hv_wire']} "
+            "| HV driver input only |"
+        )
+    out.append(
+        f"| Mains inlet | {mains_supply['fuse']:g} A | - "
+        f"| {mains_supply['volts']:g} V / {mains_supply['hz']} Hz input, matched to "
+        "the mains cable |"
+    )
+    out.extend([
+        "",
+        WIRE_BASIS,
         "",
         "## Grounding",
         "",

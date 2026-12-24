@@ -38,7 +38,6 @@ const numericFields = {
   z_endstop_y: { label: 'Z switch Y' },
   bed_soak: { label: 'Bed heat soak' },
   bed_watts: { label: 'Bed heater rating', positive: true },
-  hotend_watts: { label: 'Hotend heater rating', positive: true },
   rated_x: { label: 'X motor rated current', positive: true },
   rated_y: { label: 'Y motor rated current', positive: true },
   rated_z: { label: 'Z motor rated current', positive: true },
@@ -75,7 +74,6 @@ const errorFields = [
   { pattern: /z switch y/i, field: 'z_endstop_y', step: 3 },
   { pattern: /bed heat soak/i, field: 'bed_soak', step: 3 },
   { pattern: /bed heater rating/i, field: 'bed_watts', step: 0 },
-  { pattern: /hotend heater rating/i, field: 'hotend_watts', step: 0 },
   { pattern: /z rotation distance/i, field: 'z_rotation_distance', step: 3 },
   { pattern: /max velocity/i, field: 'max_velocity', step: 3 },
   { pattern: /max accel/i, field: 'max_accel', step: 3 },
@@ -307,7 +305,7 @@ const state = {
   z_endstop_position: 'center', z_endstop_x: '', z_endstop_y: '',
   motor_x: DEFAULT_MOTION_MOTOR, motor_y: DEFAULT_MOTION_MOTOR, motor_z: DEFAULT_MOTION_MOTOR,
   rated_x: '', rated_y: '', rated_z: '',
-  bed_power: 'dc', bed_watts: '', hotend_watts: '', mains: 'na_120_60',
+  bed_power: 'dc', bed_watts: '', mains: 'na_120_60',
   enclosed: 'no', chamber_temp: '60', xy_motor_mount: 'chamber',
   bed_thermistor: '', xy_pulley: '', filament: '1.75',
   starters: 'yes', output_name: 'configuration', bed_soak: '', advanced: false,
@@ -482,7 +480,7 @@ function sanitizeState() {
     'gantry_corners', 'z_positions', 'level_points', 'z_rotation_distance',
     'z_gear_ratio', 'max_velocity', 'max_accel', 'max_z_velocity',
     'max_z_accel', 'square_corner_velocity',
-    'rated_x', 'rated_y', 'rated_z', 'bed_watts', 'hotend_watts']) {
+    'rated_x', 'rated_y', 'rated_z', 'bed_watts']) {
     if (typeof state[key] !== 'string') state[key] = '';
   }
   state.advanced = Boolean(state.advanced);
@@ -592,22 +590,26 @@ function renderMachine() {
       'Rated current per phase, from the motor label or its datasheet.')
     : '')).join('');
   const motorEnvironment = state.enclosed === 'yes' ? state.xy_motor_mount : 'no';
+  const supply = boardSupply(board, state.variant);
+  const bedOutputAmps = supply.bed_output_amps || 10;
+  const bedOutputWatts = Math.round(bedOutputAmps * 24);
+  const bedOutputNote = supply.bed_output_amps
+    ? `${bedOutputWatts} W (${bedOutputAmps} A at 24 V)`
+    : `${bedOutputWatts} W (${bedOutputAmps} A at 24 V planning threshold; check the board manual)`;
   const power = `
-    <h3>Bed and hotend power</h3>
+    <h3>Bed and power</h3>
     ${select('bed_power', 'Bed heater power', [
       ['dc', 'DC - 24 V, switched by the mainboard'],
       ['ac', 'AC mains - switched by an SSR'],
     ], state.bed_power, state.bed_power === 'ac'
-      ? 'An AC bed draws mains wattage and the board only switches the SSR control.'
-      : 'A DC bed draws its wattage at 24 V through the mainboard BED output.')}
+      ? 'An AC bed draws mains wattage and the board only switches the SSR control. WIRING_AND_BOM.md sizes the SSR, fuse and mains wire; mains wiring needs a competent person.'
+      : `A DC bed draws its wattage at 24 V; the board's BED output handles up to ${bedOutputNote}. A bed above that needs the external MOSFET listed in WIRING_AND_BOM.md.`)}
     ${select('mains', 'Mains supply', (data.mains || []).map((m) => [m.id, m.label]), state.mains,
-      'Sizes the AC bed parts and the PSU input. Pick the supply at your wall socket.')}
+      'Sizes the AC bed SSR, fuse and wire, and checks the PSU input. Pick the supply at your wall socket.')}
     ${text('bed_watts', 'Bed heater rating (W)', state.bed_watts,
       typicalBedWatts
         ? `Blank uses the typical ${typicalBedWatts} W for this bed size; check the heater label.`
         : 'Check the heater label; the power budget needs the real rating.')}
-    ${text('hotend_watts', 'Hotend heater rating (W)', state.hotend_watts,
-      'Blank assumes 100 W per heater; check each cartridge label.')}
     ${select('bed_thermistor', 'Bed thermistor',
       [['', 'Leave the placeholder to fill in']].concat(
         (data.thermistors || []).map((t) => [
@@ -624,7 +626,8 @@ function renderMachine() {
       ['', 'Printer profile (20T)'],
       ['16', '16T - 32 mm per motor turn'],
       ['20', '20T - 40 mm per motor turn'],
-    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}`;
+    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}
+    <p class="hint">This generator covers the printer side only. The 8 hotend heaters, their heater boards (one Hydra or four Micro 4 boards) and their fuses and PSU are in the yudx-klipper guide: <a href="https://github.com/CNCTrix/yudx-klipper/blob/main/docs/getting-started-step-02-wire-the-boards.md" target="_blank" rel="noopener">Step 2 - Wire the boards</a> and <a href="https://github.com/CNCTrix/yudx-klipper/blob/main/wiring/README.md" target="_blank" rel="noopener">Wiring and power</a>.</p>`;
   const chamber = `
     ${select('enclosed', 'Enclosure and X/Y motor location', [
       ['no', 'Open frame'],
@@ -717,8 +720,8 @@ function renderMachine() {
     bindNumeric('chamber_temp', 'chamber_temp');
     applyFieldError('chamber_temp');
   }
-  ['bed_watts', 'hotend_watts'].forEach((key) => bindNumeric(key, key));
-  ['bed_watts', 'hotend_watts'].forEach((key) => { if ($(key)) applyFieldError(key); });
+  ['bed_watts'].forEach((key) => bindNumeric(key, key));
+  ['bed_watts'].forEach((key) => { if ($(key)) applyFieldError(key); });
   ['motor_x', 'motor_y', 'motor_z'].forEach((key) => bind(key, key, () => {
     if (state[key] !== 'custom') state[`rated_${key.slice(6)}`] = '';
   }));
@@ -1026,7 +1029,6 @@ function renderReview() {
     ...(frameSummary() ? { 'Frame fit': frameSummary() } : {}),
     ...(motionMotorSummary() ? { 'Motors': motionMotorSummary() } : {}),
     'Bed heater': `${state.bed_power.toUpperCase()}${state.bed_watts ? `, ${state.bed_watts} W` : ''}`,
-    'Hotend heater': `${state.hotend_watts || 100} W (per heater)`,
     'PSU': `${resolvedPsuVoltage()} V`,
     'Enclosure': state.enclosed === 'yes'
       ? `Enclosed - ${state.chamber_temp} C`
@@ -1145,7 +1147,6 @@ function buildArgs() {
   if (state.filament !== '1.75') args.push('--filament', state.filament);
   if (state.xy_pulley) args.push('--xy-pulley', state.xy_pulley);
   add('--bed-watts', state.bed_watts);
-  add('--hotend-watts', state.hotend_watts);
   ['x', 'y', 'z'].forEach((axis) => {
     const pick = state[`motor_${axis}`];
     if (pick === 'custom') add(`--${axis}-rated-current`, state[`rated_${axis}`]);

@@ -70,11 +70,18 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   the merged board data are handled (unknown warns to verify or fit an adapter).
 - **Guided web wizard**: Step 1 has printer, Gantry Style (flying/fixed),
   XY drive (AB/AWD), bed, Z motors (4 for flying; 4/3/2 for fixed), motors,
-  enclosure and power. Step 1's "Bed and hotend power" section has bed power,
-  mains supply, bed heater rating, hotend heater rating (each tool), bed
-  thermistor, filament and XY pulley. `--hotend-watts` (77 flags) sets the
-  hotend cartridge rating; blank assumes 100 W per heater, above 500 W is
-  rejected, and the value goes to `manifest.json` and both power tables. Step 2
+  enclosure and power. Step 1's "Bed and power" section has bed power, mains
+  supply, bed heater rating, bed thermistor, filament and XY pulley. The DC bed
+  hint and `WIRING_AND_BOM.md` show the board's BED output limit
+  (`supply.bed_output_amps`, 10 A planning default) and warn when an external
+  MOSFET is needed. `WIRING_AND_BOM.md` and `FIRMWARE.md` now compute the
+  printer-side power budget (bed when DC, steppers, fans, electronics, 80 %
+  rule, standard PSU size, 24/48 V rail, branch fuses and wire, mains inlet
+  fuse and circuit check). Hotend heaters and heater boards are not in this
+  budget: the wiring guide and Step 1 link to yudx-klipper Step 2 (wire the
+  boards) and `wiring/README.md` for their fuses and PSU, including a separate
+  heater-board supply (negatives bonded at one point, positives never in
+  parallel). 76 flags. Step 2
   shows every board with board version, firmware option and 24/48 V supply
   choice. Step 4 shows the leveling method (QGL or
   Z tilt by gantry style), bed mesh on/off, probe/homing, and Advanced
@@ -91,39 +98,45 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Corexy comparison notes (2026-12-24)
 
-- Done: Step 1 now has the corexy "Bed and hotend power" section (bed heater
-  power, mains, bed watts, hotend watts). Hotend watts default 100 W per heater,
-  max 500 W, saved in the manifest and rendered.
-- Still different, not changed yet:
-  - Corexy shows the board's BED output limit and an external-MOSFET warning
-    next to the bed power choice; yudx shows a fixed 24 V / SSR text.
-  - Corexy computes a real PSU power budget (80 % load rule), branch fuses and
-    feed wire in `WIRING_AND_BOM.md`; yudx prints a fixed table with a fixed
-    total (150-250 W) and fixed fuses.
-  - Corexy has `--hotend-watts` in step 1's review row; yudx now shows a
-    separate "Hotend heater" row.
-  - Corexy has more wizard fields (extruder, hotend fan, part fans, LEDs,
-    probe offsets, etc.) that yudx leaves to the toolchanger generator on
-    purpose.
+- Done: Step 1 has the board's BED output limit and external-MOSFET warning
+  (data already had `supply.bed_output_amps`).
+- Done: real printer-side power budget in `WIRING_AND_BOM.md` (80 % load rule,
+  standard PSU size, 24 V and 48 V rails, bed/mainboard/toolhead/PSU fuses and
+  wire, mains inlet fuse and circuit check, AC bed SSR sizing, DC bed MOSFET
+  rows, bed wiring section) and summary in `FIRMWARE.md`.
+- Done: review row has one "Bed heater" row again; the separate "Hotend heater"
+  row is gone.
+- Decision (user, 2026-12-24): hotend heater power is removed from this
+  generator. `grep` of `yudx-klipper` confirmed Step 2 and `wiring/README.md`
+  size the eight hotend heaters, the Hydra / Micro 4 board fuses and a separate
+  heater-board PSU (with the two-supply ground rule). `--hotend-watts` and the
+  UI field from `bcb878e` are removed; both output files and the Step 1 hint
+  point to yudx-klipper Step 2 and `wiring/README.md`.
+- Still different on purpose: corexy has more wizard fields (extruder, hotend
+  fan, part fans, LEDs, probe offsets, etc.) that yudx leaves to the toolchanger
+  generator. Corexy's bed-vs-aux PSU split remains corexy-only; yudx points to
+  its heater-board supply guidance in yudx-klipper.
 
 ## Verification state (2026-12-24)
 
 - Unit tests: 41 tests pass (`python -m unittest discover -s tests`), including
-  hotend-watts default/value/validation and manifest roundtrip, the merged
+  BED output limit / MOSFET warning and computed power budget / fusing tests,
+  the merged
   board catalog, AWD render/validation/warnings, gantry style
   selection (leveling, Z motor options and Z defaults), fixed-gantry 4/3/2 Z
   Z-tilt geometry, flying-gantry QGL, bed mesh toggle, variant/firmware
   selection, 48 V HV renders, geometry/motion overrides and manifest roundtrip.
 - Matrix: `python3 generate.py --matrix --out out/matrix` wrote 912 bundles with
-  0 failures across both printers and both gantry styles.
+  0 failures across both printers and both gantry styles (rerun after the power
+  budget change, exit 0).
 - `node --check docs/app.js` passes. Docs copies are byte-equal.
 - CLI smoke: CoreXY AWD on Fly 9, Monolith 2 Z with `--bed-mesh off`, and
   `--from-manifest` restore all wrote 0-error bundles; bad leveling exits 2 with
   the `leveling` explain reason.
 - CI on `bcb878e` (2026-12-24): Unit tests, Browser tests (mobile + desktop),
-  Live smoke test and pages build and deployment all passed. The live page at
-  `https://cnctrix.github.io/yudx-klipper-config-gen/` serves the new
-  "Bed and hotend power" section with the Hotend heater rating field.
+  Live smoke test and pages build and deployment all passed. The power budget
+  change after it reverted the hotend field; its CI and live deploy are checked
+  after push.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -131,7 +144,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Run the Playwright browser tests (`npm ci && npx playwright install --with-deps
-chromium webkit && npm run test:browser`) in CI or locally with browser system
-libraries, then check the deployed Pages form at
-`https://cnctrix.github.io/yudx-klipper-config-gen/` after the push.
+Check CI (unit, browser, live smoke, Pages) and the deployed Pages form after
+the power-budget push. The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it.

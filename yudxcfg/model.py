@@ -605,7 +605,6 @@ class Selection:
     bed_soak: int = 120
     bed_power: str = "dc"
     bed_watts: str = ""
-    hotend_watts: str = ""
     psu_voltage: str = "24"
     mains: dict[str, Any] | None = None
     enclosed: bool = False
@@ -781,7 +780,6 @@ class Catalog:
         rated_z: str | None = None,
                 bed_power: str | None = None,
         bed_watts: str | None = None,
-        hotend_watts: str | None = None,
         psu_voltage: str | None = None,
         mains: str | None = None,
         enclosed: bool = False,
@@ -1221,17 +1219,6 @@ class Catalog:
             raise ConfigError("--bed-watts is above 3000 W; check the heater label")
         resolved_bed_watts = f"{watts:g}"
 
-        if hotend_watts is not None and str(hotend_watts).strip() != "":
-            hotend_value = _number(
-                hotend_watts, "hotend heater rating", positive=True
-            )
-        else:
-            # A conservative cartridge size for the 24 V hotends in the catalog.
-            hotend_value = 100.0
-        if hotend_value > 500:
-            raise ConfigError("--hotend-watts is above 500 W; check the heater label")
-        resolved_hotend_watts = f"{hotend_value:g}"
-
         # Probe pin resolution
         default_probe_pin = None
         if pins.get("probe_pin"):
@@ -1522,7 +1509,6 @@ class Catalog:
             bed_soak=resolved_soak,
             bed_power=resolved_bed_power,
             bed_watts=resolved_bed_watts,
-            hotend_watts=resolved_hotend_watts,
             psu_voltage=resolved_psu_voltage,
             mains=resolved_mains,
             enclosed=bool(enclosed),

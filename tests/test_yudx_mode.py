@@ -545,31 +545,55 @@ class YudxModeTests(unittest.TestCase):
             self.assertEqual(restored.xy_pulley, "16")
             self.assertEqual(restored.motion_motors["z"]["id"], "custom_z")
 
-    def test_hotend_watts_default_and_value(self):
-        default = self.select()
-        self.assertEqual(default.hotend_watts, "100")
-        self.assertIn("Hotend heater: 100 W (per heater)", render_firmware_md(default))
-        self.assertIn("| Hotend heaters | 100 W (per heater) |", render_wiring_md(default))
+    def test_bed_output_limit_and_mosfet_warning(self):
+        high = self.select(bed_watts="300")
+        wiring = render_wiring_md(high)
+        self.assertIn("240 W (10 A at 24 V)", wiring)
+        self.assertIn("| Bed MOSFET | Required:", wiring)
+        self.assertIn("external MOSFET or SSR rated for at least", wiring)
 
-        custom = self.select(hotend_watts="120")
-        self.assertEqual(custom.hotend_watts, "120")
-        self.assertIn("Hotend heater: 120 W (per heater)", render_firmware_md(custom))
+        low = self.select(bed_watts="200")
+        self.assertIn("| Bed MOSFET | Not needed:", render_wiring_md(low))
+
+        fly = self.select(board_id="mellow_flyboard_407zg", bed_watts="200")
+        self.assertIn("144 W (6 A at 24 V)", render_wiring_md(fly))
+        self.assertIn("| Bed MOSFET | Required:", render_wiring_md(fly))
+
+        unrated = self.select(board_id="spider", bed_watts="300")
+        self.assertIn("planning threshold", render_wiring_md(unrated))
+
+    def test_power_budget_and_fusing(self):
+        sel = self.select()
+        wiring = render_wiring_md(sel)
+        # 360 W bed + 7 motors (49 W) + 15 W fans + 20 W electronics = 444 W.
+        self.assertIn("| **Total** | **444** | |", wiring)
+        self.assertIn("| **600 W at 24 V (25.0 A)** |", wiring)
+        self.assertIn("Use a 24 V supply rated for at least 600 W", wiring)
+        self.assertIn("| Bed heater (DC) | 20 A | 12 AWG |", wiring)
+        self.assertIn("| Mainboard branch | 10 A | 16 AWG |", wiring)
+        self.assertIn("| 24 V PSU feed | 30 A | 10 AWG |", wiring)
+        self.assertIn("| Mains inlet | 10 A |", wiring)
+        self.assertNotIn("Hotend heaters |", wiring)
+        self.assertIn("## Hotend heater boards (YUDX)", wiring)
+        self.assertIn("getting-started-step-02-wire-the-boards.md", wiring)
+        self.assertIn("wiring/README.md", wiring)
+
+        firmware = render_firmware_md(sel)
+        self.assertIn("Printer 24 V supply: 600 W or more", firmware)
+        self.assertIn("Hotend heaters and heater boards: not in this budget", firmware)
+
+        ac = self.select(bed_power="ac", bed_watts="500")
+        ac_wiring = render_wiring_md(ac)
+        self.assertIn("| Bed heater | 0 | on mains", ac_wiring)
+        self.assertIn("| AC bed heater | 6 A |", ac_wiring)
+        self.assertIn("SSR at least 25 A", ac_wiring)
+        self.assertIn("Printer 24 V supply: 250 W or more", render_firmware_md(ac))
 
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            write_bundle(custom, out, "2026-01-01")
+            write_bundle(sel, out, "2026-01-01")
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["selection"]["power"]["hotend_watts"], "120")
-            restored = selection_from_manifest(self.catalog, manifest)
-            self.assertEqual(restored.hotend_watts, "120")
-
-    def test_hotend_watts_validation(self):
-        with self.assertRaises(ConfigError):
-            self.select(hotend_watts="0")
-        with self.assertRaises(ConfigError):
-            self.select(hotend_watts="not-a-number")
-        with self.assertRaises(ConfigError):
-            self.select(hotend_watts="600")
+            self.assertNotIn("hotend_watts", manifest["selection"]["power"])
 
 
 if __name__ == "__main__":
