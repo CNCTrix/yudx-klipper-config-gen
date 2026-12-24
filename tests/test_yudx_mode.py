@@ -545,6 +545,32 @@ class YudxModeTests(unittest.TestCase):
             self.assertEqual(restored.xy_pulley, "16")
             self.assertEqual(restored.motion_motors["z"]["id"], "custom_z")
 
+    def test_hotend_watts_default_and_value(self):
+        default = self.select()
+        self.assertEqual(default.hotend_watts, "100")
+        self.assertIn("Hotend heater: 100 W (per heater)", render_firmware_md(default))
+        self.assertIn("| Hotend heaters | 100 W (per heater) |", render_wiring_md(default))
+
+        custom = self.select(hotend_watts="120")
+        self.assertEqual(custom.hotend_watts, "120")
+        self.assertIn("Hotend heater: 120 W (per heater)", render_firmware_md(custom))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write_bundle(custom, out, "2026-01-01")
+            manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["selection"]["power"]["hotend_watts"], "120")
+            restored = selection_from_manifest(self.catalog, manifest)
+            self.assertEqual(restored.hotend_watts, "120")
+
+    def test_hotend_watts_validation(self):
+        with self.assertRaises(ConfigError):
+            self.select(hotend_watts="0")
+        with self.assertRaises(ConfigError):
+            self.select(hotend_watts="not-a-number")
+        with self.assertRaises(ConfigError):
+            self.select(hotend_watts="600")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -495,6 +495,16 @@
       "help": "Bed heater rating in W; blank uses the typical value for the bed size."
     },
     {
+      "id": "hotend-watts",
+      "dest": "hotend_watts",
+      "type": "number",
+      "default": null,
+      "choices": [],
+      "form_step": 0,
+      "actions_input": false,
+      "help": "Hotend heater cartridge rating in W (each tool); blank assumes 100 W per heater."
+    },
+    {
       "id": "psu-voltage",
       "dest": "psu_voltage",
       "type": "choice",

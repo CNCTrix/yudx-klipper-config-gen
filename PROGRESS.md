@@ -70,8 +70,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   the merged board data are handled (unknown warns to verify or fit an adapter).
 - **Guided web wizard**: Step 1 has printer, Gantry Style (flying/fixed),
   XY drive (AB/AWD), bed, Z motors (4 for flying; 4/3/2 for fixed), motors,
-  enclosure and power. Step 2 shows every board with board version, firmware
-  option and 24/48 V supply choice. Step 4 shows the leveling method (QGL or
+  enclosure and power. Step 1's "Bed and hotend power" section has bed power,
+  mains supply, bed heater rating, hotend heater rating (each tool), bed
+  thermistor, filament and XY pulley. `--hotend-watts` (77 flags) sets the
+  hotend cartridge rating; blank assumes 100 W per heater, above 500 W is
+  rejected, and the value goes to `manifest.json` and both power tables. Step 2
+  shows every board with board version, firmware option and 24/48 V supply
+  choice. Step 4 shows the leveling method (QGL or
   Z tilt by gantry style), bed mesh on/off, probe/homing, and Advanced
   geometry/motion overrides. State restores from URL hash and localStorage;
   `--explain` reasons open the owning step.
@@ -84,10 +89,28 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   to their `docs/` copies. `data/flags.json` regenerated `yudxcfg/flags.py`
   (76 flags).
 
-## Verification state (2026-12-23)
+## Corexy comparison notes (2026-12-24)
 
-- Unit tests: 39 tests pass (`python3 -m unittest discover -s tests`), including
-  the merged board catalog, AWD render/validation/warnings, gantry style
+- Done: Step 1 now has the corexy "Bed and hotend power" section (bed heater
+  power, mains, bed watts, hotend watts). Hotend watts default 100 W per heater,
+  max 500 W, saved in the manifest and rendered.
+- Still different, not changed yet:
+  - Corexy shows the board's BED output limit and an external-MOSFET warning
+    next to the bed power choice; yudx shows a fixed 24 V / SSR text.
+  - Corexy computes a real PSU power budget (80 % load rule), branch fuses and
+    feed wire in `WIRING_AND_BOM.md`; yudx prints a fixed table with a fixed
+    total (150-250 W) and fixed fuses.
+  - Corexy has `--hotend-watts` in step 1's review row; yudx now shows a
+    separate "Hotend heater" row.
+  - Corexy has more wizard fields (extruder, hotend fan, part fans, LEDs,
+    probe offsets, etc.) that yudx leaves to the toolchanger generator on
+    purpose.
+
+## Verification state (2026-12-24)
+
+- Unit tests: 41 tests pass (`python -m unittest discover -s tests`), including
+  hotend-watts default/value/validation and manifest roundtrip, the merged
+  board catalog, AWD render/validation/warnings, gantry style
   selection (leveling, Z motor options and Z defaults), fixed-gantry 4/3/2 Z
   Z-tilt geometry, flying-gantry QGL, bed mesh toggle, variant/firmware
   selection, 48 V HV renders, geometry/motion overrides and manifest roundtrip.

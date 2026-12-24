@@ -192,6 +192,7 @@ def write_bundle(selection, out_dir: Path, generated_on: str) -> dict:
             "bed_soak": selection.bed_soak,
             "power": {
                 "bed": {"type": selection.bed_power, "watts": selection.bed_watts},
+                "hotend_watts": selection.hotend_watts,
                 "psu_voltage": selection.psu_voltage,
                 "mains": (selection.mains or {}).get("id"),
                 "enclosed": selection.enclosed,
@@ -270,6 +271,7 @@ def resolve_args(catalog: Catalog, args: argparse.Namespace):
         rated_z=args.z_rated_current,
         bed_power=args.bed_power,
         bed_watts=args.bed_watts,
+        hotend_watts=args.hotend_watts,
         psu_voltage=args.psu_voltage,
         mains=args.mains,
         enclosed=args.enclosed,
@@ -384,6 +386,7 @@ def selection_from_manifest(
     power = selection.get("power") or {}
     bed_power = (power.get("bed") or {}).get("type")
     bed_watts = (power.get("bed") or {}).get("watts")
+    hotend_watts = power.get("hotend_watts")
     psu_voltage = power.get("psu_voltage")
     mains = power.get("mains")
     enclosed = bool(power.get("enclosed"))
@@ -430,6 +433,7 @@ def selection_from_manifest(
         rated_z=rated_z,
         bed_power=bed_power,
         bed_watts=bed_watts,
+        hotend_watts=hotend_watts,
         psu_voltage=psu_voltage,
         mains=mains,
         enclosed=enclosed,
@@ -596,6 +600,7 @@ SELECTION_FLAGS = (
     ("z_rated_current", "--z-rated-current"),
     ("bed_power", "--bed-power"),
     ("bed_watts", "--bed-watts"),
+    ("hotend_watts", "--hotend-watts"),
     ("psu_voltage", "--psu-voltage"),
     ("mains", "--mains"),
     ("enclosed", "--enclosed"),

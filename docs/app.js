@@ -38,6 +38,7 @@ const numericFields = {
   z_endstop_y: { label: 'Z switch Y' },
   bed_soak: { label: 'Bed heat soak' },
   bed_watts: { label: 'Bed heater rating', positive: true },
+  hotend_watts: { label: 'Hotend heater rating', positive: true },
   rated_x: { label: 'X motor rated current', positive: true },
   rated_y: { label: 'Y motor rated current', positive: true },
   rated_z: { label: 'Z motor rated current', positive: true },
@@ -74,6 +75,7 @@ const errorFields = [
   { pattern: /z switch y/i, field: 'z_endstop_y', step: 3 },
   { pattern: /bed heat soak/i, field: 'bed_soak', step: 3 },
   { pattern: /bed heater rating/i, field: 'bed_watts', step: 0 },
+  { pattern: /hotend heater rating/i, field: 'hotend_watts', step: 0 },
   { pattern: /z rotation distance/i, field: 'z_rotation_distance', step: 3 },
   { pattern: /max velocity/i, field: 'max_velocity', step: 3 },
   { pattern: /max accel/i, field: 'max_accel', step: 3 },
@@ -305,7 +307,7 @@ const state = {
   z_endstop_position: 'center', z_endstop_x: '', z_endstop_y: '',
   motor_x: DEFAULT_MOTION_MOTOR, motor_y: DEFAULT_MOTION_MOTOR, motor_z: DEFAULT_MOTION_MOTOR,
   rated_x: '', rated_y: '', rated_z: '',
-  bed_power: 'dc', bed_watts: '', mains: 'na_120_60',
+  bed_power: 'dc', bed_watts: '', hotend_watts: '', mains: 'na_120_60',
   enclosed: 'no', chamber_temp: '60', xy_motor_mount: 'chamber',
   bed_thermistor: '', xy_pulley: '', filament: '1.75',
   starters: 'yes', output_name: 'configuration', bed_soak: '', advanced: false,
@@ -480,7 +482,7 @@ function sanitizeState() {
     'gantry_corners', 'z_positions', 'level_points', 'z_rotation_distance',
     'z_gear_ratio', 'max_velocity', 'max_accel', 'max_z_velocity',
     'max_z_accel', 'square_corner_velocity',
-    'rated_x', 'rated_y', 'rated_z', 'bed_watts']) {
+    'rated_x', 'rated_y', 'rated_z', 'bed_watts', 'hotend_watts']) {
     if (typeof state[key] !== 'string') state[key] = '';
   }
   state.advanced = Boolean(state.advanced);
@@ -591,7 +593,7 @@ function renderMachine() {
     : '')).join('');
   const motorEnvironment = state.enclosed === 'yes' ? state.xy_motor_mount : 'no';
   const power = `
-    <h3>Bed and power</h3>
+    <h3>Bed and hotend power</h3>
     ${select('bed_power', 'Bed heater power', [
       ['dc', 'DC - 24 V, switched by the mainboard'],
       ['ac', 'AC mains - switched by an SSR'],
@@ -604,6 +606,8 @@ function renderMachine() {
       typicalBedWatts
         ? `Blank uses the typical ${typicalBedWatts} W for this bed size; check the heater label.`
         : 'Check the heater label; the power budget needs the real rating.')}
+    ${text('hotend_watts', 'Hotend heater rating (W)', state.hotend_watts,
+      'Blank assumes 100 W per heater; check each cartridge label.')}
     ${select('bed_thermistor', 'Bed thermistor',
       [['', 'Leave the placeholder to fill in']].concat(
         (data.thermistors || []).map((t) => [
@@ -713,8 +717,8 @@ function renderMachine() {
     bindNumeric('chamber_temp', 'chamber_temp');
     applyFieldError('chamber_temp');
   }
-  ['bed_watts'].forEach((key) => bindNumeric(key, key));
-  ['bed_watts'].forEach((key) => { if ($(key)) applyFieldError(key); });
+  ['bed_watts', 'hotend_watts'].forEach((key) => bindNumeric(key, key));
+  ['bed_watts', 'hotend_watts'].forEach((key) => { if ($(key)) applyFieldError(key); });
   ['motor_x', 'motor_y', 'motor_z'].forEach((key) => bind(key, key, () => {
     if (state[key] !== 'custom') state[`rated_${key.slice(6)}`] = '';
   }));
@@ -1022,6 +1026,7 @@ function renderReview() {
     ...(frameSummary() ? { 'Frame fit': frameSummary() } : {}),
     ...(motionMotorSummary() ? { 'Motors': motionMotorSummary() } : {}),
     'Bed heater': `${state.bed_power.toUpperCase()}${state.bed_watts ? `, ${state.bed_watts} W` : ''}`,
+    'Hotend heater': `${state.hotend_watts || 100} W (per heater)`,
     'PSU': `${resolvedPsuVoltage()} V`,
     'Enclosure': state.enclosed === 'yes'
       ? `Enclosed - ${state.chamber_temp} C`
@@ -1140,6 +1145,7 @@ function buildArgs() {
   if (state.filament !== '1.75') args.push('--filament', state.filament);
   if (state.xy_pulley) args.push('--xy-pulley', state.xy_pulley);
   add('--bed-watts', state.bed_watts);
+  add('--hotend-watts', state.hotend_watts);
   ['x', 'y', 'z'].forEach((axis) => {
     const pick = state[`motor_${axis}`];
     if (pick === 'custom') add(`--${axis}-rated-current`, state[`rated_${axis}`]);
