@@ -155,10 +155,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - Motor catalog (`85fd447`): CI unit tests passed on Ubuntu and Windows and
   browser/live smoke/Pages passed; two macOS jobs were cancelled by the runner
   (not a test failure), 41 unit tests pass locally.
-- Help buttons: `node --check docs/app.js` passes; a check confirmed all 69
-  helpMap field ids map to an existing topic and all 43 topics are used. A new
-  browser test (`help buttons explain each choice`) runs only in CI (Playwright
-  still cannot launch on this PC). CI checked after push.
+- Help buttons (`8eb0204`): CI unit tests, live smoke and Pages passed; browser
+  tests passed the new `help buttons explain each choice` test on all three
+  projects, but the first loads-with-catalog test failed: its exact label text
+  check saw `Gantry Style ?` because the help button is inside the label. The
+  check now uses `toContainText`; browser tests rechecked after push.
+  `node --check docs/app.js` passes; all 69 helpMap field ids map to an existing
+  topic and all 43 topics are used. Playwright still cannot launch on this PC.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -166,6 +169,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI (unit, browser, live smoke, Pages) after the help-buttons push,
-including the new browser test. The Playwright suite still cannot run on this PC
-(`libglib-2.0.so.0` missing, no sudo); CI covers it.
+Check CI (unit, browser, live smoke, Pages) after the label-text test fix. The
+Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
+sudo); CI covers it.

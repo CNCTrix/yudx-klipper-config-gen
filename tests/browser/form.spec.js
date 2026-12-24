@@ -52,7 +52,7 @@ test('the form loads with the YUDX printer catalog', async ({ page }) => {
   expect(printers).toEqual(['yudx_corexy', 'yudx_monolith']);
   await expect(page.locator('#printer')).toHaveValue('yudx_corexy');
   await expect(page.locator('#gantry_style')).toHaveValue('flying_gantry');
-  await expect(page.locator('label[for="gantry_style"]')).toHaveText('Gantry Style');
+  await expect(page.locator('label[for="gantry_style"]')).toContainText('Gantry Style');
   const gantryStyles = await page.locator('#gantry_style option')
     .evaluateAll((options) => options.map((option) => option.value));
   expect(gantryStyles).toEqual(['flying_gantry', 'fixed_gantry']);
