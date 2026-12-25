@@ -177,6 +177,14 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   macOS 3.10 unit jobs passed; two macOS unit jobs were still queued.
   `node --check docs/app.js` passes; all 69 helpMap field ids map to an existing
   topic and all 43 topics are used. Playwright still cannot launch on this PC.
+- Monolith CoreXY correction (`6ac53d0`): Browser tests (all projects), Live
+  smoke and Pages passed; Ubuntu and Windows unit jobs passed (all 3 Pythons).
+  Two macOS unit jobs were still queued and one was cancelled by the runner.
+- Y rail wording (`2cf69d7`): Browser tests (all projects), Live smoke and Pages
+  passed; Ubuntu and Windows unit jobs passed. All three macOS unit jobs were
+  still queued.
+- Earlier `c82e649` (PROGRESS only) showed Unit tests as failure: two macOS jobs
+  were cancelled by the runner, all other jobs passed.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -184,5 +192,7 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI on the Monolith CoreXY correction commit. The Playwright suite still
-cannot run on this PC (`libglib-2.0.so.0` missing, no sudo); CI covers it.
+Check the remaining macOS unit jobs of `6ac53d0` (run 51692305070) and
+`2cf69d7` (run 51692811613) when GitHub starts the runners. No failures are
+known. The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it.
