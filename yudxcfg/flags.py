@@ -528,10 +528,10 @@ FLAGS: dict[str, dict[str, Any]] = {
     'xy-pulley': {
         'type': 'choice',
         'default': '',
-        'choices': ['16', '20'],
+        'choices': ['16', '20', 'gt15_21', 'gt15_26', 'gt15_27'],
         'form_step': 1,
         'actions_input': False,
-        'help': 'XY pulley teeth: 16 or 20.',
+        'help': 'XY pulleys: 16T or 20T GT2, or 21T, 26T or 27T GT1.5 (1.5 mm pitch).',
         'dest': 'xy_pulley',
         'append': False,
     },

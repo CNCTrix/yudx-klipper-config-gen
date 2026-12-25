@@ -16,6 +16,14 @@ let step = 0;
 
 const DEFAULT_MOTION_MOTOR = 'nema17_1_5';
 
+const XY_PULLEY_LABELS = {
+  '16': '16T GT2 (32 mm per turn)',
+  '20': '20T GT2 (40 mm per turn)',
+  gt15_21: '21T GT1.5 (31.5 mm per turn)',
+  gt15_26: '26T GT1.5 (39 mm per turn)',
+  gt15_27: '27T GT1.5 (40.5 mm per turn)',
+};
+
 const helpMap = {
   printer: 'printer', gantry_style: 'gantry_style', xy_drive: 'xy_drive',
   bed: 'bed_size', custom_bed_size: 'bed_size', z_motors: 'z_motors',
@@ -519,7 +527,7 @@ function sanitizeState() {
   if (!['chamber', 'outside'].includes(state.xy_motor_mount)) state.xy_motor_mount = 'chamber';
   if (state.enclosed !== 'yes') state.xy_motor_mount = 'chamber';
   if (!['1.75', '2.85'].includes(state.filament)) state.filament = '1.75';
-  if (!['', '16', '20'].includes(state.xy_pulley)) state.xy_pulley = '';
+  if (!['', '16', '20', 'gt15_21', 'gt15_26', 'gt15_27'].includes(state.xy_pulley)) state.xy_pulley = '';
   if (state.bed_thermistor
     && !(data.thermistors || []).some((t) => t.sensor_type === state.bed_thermistor)) {
     state.bed_thermistor = '';
@@ -685,10 +693,13 @@ function renderMachine() {
       ['2.85', '2.85 mm'],
     ], state.filament, 'Recorded in the bundle manifest; 1.75 mm covers almost every desktop printer.')}
     ${select('xy_pulley', 'XY pulley teeth', [
-      ['', 'Printer profile (20T)'],
-      ['16', '16T - 32 mm per motor turn'],
-      ['20', '20T - 40 mm per motor turn'],
-    ], state.xy_pulley, 'Only change this if the XY motors drive 16T pulleys; it changes rotation_distance.')}`;
+      ['', 'Printer profile (20T GT2 - 40 mm per turn)'],
+      ['16', '16T GT2 - 32 mm per motor turn'],
+      ['20', '20T GT2 - 40 mm per motor turn'],
+      ['gt15_21', '21T GT1.5 - 31.5 mm per motor turn (replaces 16T GT2)'],
+      ['gt15_26', '26T GT1.5 - 39 mm per motor turn (replaces 20T GT2)'],
+      ['gt15_27', '27T GT1.5 - 40.5 mm per motor turn (replaces 20T GT2)'],
+    ], state.xy_pulley, 'Changes rotation_distance. Pick a GT1.5 (1.5 mm pitch) pulley to reduce vertical fine artifacts; the kit changes the XY drive pulleys only, not the Z pulleys.')}`;
   const chamber = `
     ${select('enclosed', 'Enclosure and X/Y motor location', [
       ['no', 'Open frame'],
@@ -1097,7 +1108,7 @@ function renderReview() {
       : 'Open frame',
     'Bed thermistor': thermistor.sensor_type || 'placeholder to set',
     'Filament': `${state.filament} mm`,
-    'XY pulleys': state.xy_pulley ? `${state.xy_pulley}T` : 'profile default',
+    'XY pulleys': state.xy_pulley ? (XY_PULLEY_LABELS[state.xy_pulley] || state.xy_pulley) : 'profile default',
     'Mains': mains.label || state.mains,
     'Mainboard': [board.name, variant.label, firmware.label].filter(Boolean).join(' / '),
     'Carriage': state.carriage === 'tool-lite' ? 'Fly Tool-Lite CAN' : 'Direct wiring',

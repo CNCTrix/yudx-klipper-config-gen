@@ -100,8 +100,8 @@
   {
     "id": "xy_pulley",
     "title": "XY pulley teeth",
-    "keywords": ["pulley", "teeth", "16t", "20t", "rotation distance", "belt"],
-    "answer": "The number of teeth on the GT2 pulleys that drive X and Y: 16T gives 32 mm of travel per motor turn and 20T gives 40 mm. Blank keeps the printer profile (20T). Only change it if your machine uses 16T pulleys, because it changes rotation_distance and a wrong value scales every XY move.",
+    "keywords": ["pulley", "teeth", "16t", "20t", "gt1.5", "1.5mm", "rotation distance", "belt", "vfa"],
+    "answer": "The teeth and belt pitch of the pulleys that drive X and Y. GT2 (2 mm pitch): 16T gives 32 mm of travel per motor turn and 20T gives 40 mm. GT1.5 (1.5 mm pitch) is the upgrade that reduces vertical fine artifacts: 21T gives 31.5 mm (replaces 16T GT2), 26T gives 39 mm and 27T gives 40.5 mm (both replace 20T GT2; 27T is the usual kit pulley). Blank keeps the printer profile (20T GT2). The kit replaces the two XY drive pulleys and idlers, not the Z motor pulleys; if you also change the Z belt drive, set the Z rotation distance and gear ratio in Advanced. Any change alters rotation_distance, so a wrong pick scales every XY move.",
     "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md"
   },
   {

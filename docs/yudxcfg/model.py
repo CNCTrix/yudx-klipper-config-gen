@@ -1447,13 +1447,22 @@ class Catalog:
                     details={"bed_thermistor": bed_thermistor},
                 )
 
-        resolved_pulley = _optional_text(xy_pulley, "XY pulley teeth")
+        resolved_pulley = "" if xy_pulley is None else str(xy_pulley).strip()
         resolved_filament = filament or "1.75"
         defaults_overrides: dict[str, Any] = dict(style.get("defaults") or {})
         if resolved_pulley:
-            defaults_overrides["xy_rotation_distance"] = (
-                f"{float(resolved_pulley) * 2:g}"
-            )
+            gt15_distance = {
+                "gt15_21": "31.5",
+                "gt15_26": "39",
+                "gt15_27": "40.5",
+            }.get(resolved_pulley)
+            if gt15_distance is not None:
+                defaults_overrides["xy_rotation_distance"] = gt15_distance
+            else:
+                resolved_pulley = _optional_text(resolved_pulley, "XY pulley teeth")
+                defaults_overrides["xy_rotation_distance"] = (
+                    f"{float(resolved_pulley) * 2:g}"
+                )
         if z_rotation_distance is not None and str(z_rotation_distance).strip() != "":
             defaults_overrides["z_rotation_distance"] = _number_text(
                 z_rotation_distance, "--z-rotation-distance", positive=True

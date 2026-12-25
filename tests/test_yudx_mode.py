@@ -546,6 +546,17 @@ class YudxModeTests(unittest.TestCase):
             self.assertEqual(restored.xy_pulley, "16")
             self.assertEqual(restored.motion_motors["z"]["id"], "custom_z")
 
+    def test_gt15_xy_pulley_rotation_distance(self):
+        sel = self.select(xy_pulley="gt15_27")
+        self.assertIn("rotation_distance: 40.5", render_printer_cfg(sel))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write_bundle(sel, out, "2026-01-01")
+            manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["selection"]["xy_pulley"], "gt15_27")
+            restored = selection_from_manifest(self.catalog, manifest)
+            self.assertEqual(restored.xy_pulley, "gt15_27")
+
     def test_bed_output_limit_and_mosfet_warning(self):
         high = self.select(bed_watts="300")
         wiring = render_wiring_md(high)
