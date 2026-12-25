@@ -270,7 +270,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   the file with --wiring-and-bom). The receiving change is in
   CNCTrix/yudx-klipper (R258): combined file with printer side plus
   toolchanger side, 280 unit tests pass there. 49 unit tests pass here,
-  docs copies are byte-equal.
+  docs copies are byte-equal. CI on `a562d3d`: Browser tests, Live smoke
+  and Pages passed; Unit tests was still queued on runner capacity (all
+  Ubuntu and Windows jobs of `58c86eb` passed; two macOS jobs were
+  cancelled by the runner).
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -278,9 +281,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-The handoff note in WIRING_AND_BOM.md is pushed (2026-12-25); CI status:
-pending. The receiving side is CNCTrix/yudx-klipper R258 (combined
-WIRING_AND_BOM.md). CI on `c7c1631` was green (Unit tests, Browser tests,
-Live smoke, Pages). No other code work is pending. The Playwright suite
-still cannot run on this PC (`libglib-2.0.so.0` missing, no sudo); CI
-covers it. The live page was not viewed by hand in a browser.
+The handoff note in WIRING_AND_BOM.md `a562d3d` is pushed (2026-12-25):
+Browser tests, Live smoke and Pages passed; Unit tests was still queued
+on runner capacity when checked. Receiving side: CNCTrix/yudx-klipper
+R258 (`3ccee52`), Virtual config test green. Check Unit tests on
+`a562d3d` next. The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was
+not viewed by hand in a browser.
