@@ -3,7 +3,7 @@
     "id": "printer",
     "title": "YUDX printer",
     "keywords": ["printer", "corexy", "monolith", "belts", "kinematics"],
-    "answer": "Both printers are CoreXY with two belts; Klipper kinematics is corexy for both. yudx_corexy uses the stock Voron belt path and its default gantry style is flying gantry. yudx_monolith uses the Monolith Gantry layout: two belts with a flipped belt path, Y rails on the inside and a front X rail; its default gantry style is fixed gantry with a moving bed. A single-belt H-bot gantry is not supported. Both printers offer both gantry styles. Pick the printer frame you are building; the rest of the form adjusts to it.",
+    "answer": "Both printers are CoreXY with two belts; Klipper kinematics is corexy for both. yudx_corexy uses the stock Voron belt path with the Y rails on top of the Y extrusions; its default gantry style is flying gantry. yudx_monolith uses the Monolith Gantry layout: two belts with a flipped belt path, Y rails on the inner side of the Y extrusions and a front X rail; its default gantry style is fixed gantry with a moving bed. A single-belt H-bot gantry is not supported. Both printers offer both gantry styles. Pick the printer frame you are building; the rest of the form adjusts to it.",
     "link": "https://github.com/CNCTrix/yudx-klipper-config-gen/blob/main/README.md#kinematics-and-gantry-style"
   },
   {

@@ -28,7 +28,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   - CoreXY (`yudx_corexy`): stock Voron CoreXY belt path; default gantry
     style is flying gantry. AB (2 XY drivers) or AWD (4 XY motors).
   - Monolith (`yudx_monolith`): Monolith Gantry CoreXY layout (two belts,
-    flipped belt path, Y rails on the inside); default gantry style is fixed
+    flipped belt path, Y rails on the inner side of the Y extrusions; CoreXY
+    has them on top); default gantry style is fixed
     gantry. AB or AWD. Both families write `kinematics: corexy` to
     `printer.cfg`; `monolith` is only the family label in the manifest.
   - Both printers offer **Flying gantry** (4 Z motors, fixed bed,
@@ -127,11 +128,14 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   `data/motion_motors.json` (and the `docs/` copy), keeping the old YUDX entries.
 - Corrected (2026-12-25): Monolith is not a single-belt gantry. The Monolith
   Gantry is a CoreXY platform with two belts (flipped belt path, Y rails on the
-  inside, front X rail); the H-bot is the single-belt layout. Removed the
+  inner side of the Y extrusions, front X rail; CoreXY has them on top); the H-bot is the single-belt layout. Removed the
   "single belt" text from `data/printers.json`, `data/flags.json` (and
   regenerated `yudxcfg/flags.py`), `README.md` and `chat-knowledge.json`, and
   `printer.cfg` now writes `kinematics: corexy` for Monolith (`monolith` is not
   a valid Klipper kinematics value; the manifest keeps the family label).
+  User clarification (2026-12-25): CoreXY mounts the Y rails on top of the Y
+  extrusions; Monolith mounts them on the inner side. Wording updated in the
+  same files.
 - Done (2026-12-24): corexy-style **?** help buttons on every field, using the
   same `helpMap` / `chat-knowledge.json` pattern; YUDX-specific answers (machine
   only, flying/fixed gantry, AWD, 19 boards, 24/48 V, Tool-Lite, Omron probe,

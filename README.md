@@ -63,8 +63,8 @@ Two kinematics are supported:
 
 | Kinematics | Description |
 |------------|-------------|
-| **CoreXY** (default) | Stock Voron CoreXY belt path; default gantry style is flying gantry |
-| **Monolith** | Monolith Gantry CoreXY layout (two belts, flipped belt path, Y rails on the inside, front X rail); default gantry style is fixed gantry |
+| **CoreXY** (default) | Stock Voron CoreXY belt path, Y rails on top of the Y extrusions; default gantry style is flying gantry |
+| **Monolith** | Monolith Gantry CoreXY layout (two belts, flipped belt path, Y rails on the inner side of the Y extrusions, front X rail); default gantry style is fixed gantry |
 
 Each printer offers two gantry styles:
 
