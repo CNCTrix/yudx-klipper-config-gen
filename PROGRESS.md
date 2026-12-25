@@ -224,6 +224,15 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   Flyboard, Tool-Lite with U2C, AC bed on 230 V, sensorless XY, 48 V Super 8
   HV; all wrote 0-error bundles. CI on `d43c784`: Unit tests, Browser tests,
   Live smoke and Pages all passed. The page was not viewed in a browser.
+- Browser bundle (`fd46f30`, 2026-12-25): the Generate bundle button runs the
+  same docs/yudxcfg/render.py, and the browser tests now check the downloaded
+  WIRING_AND_BOM.md: Tool-Lite board, CAN terminators, U2C adapter, NEMA 17
+  2.0A X motor, custom Z motor, 16T GT2 pulley, generic_3950 thermistor, AWD
+  four motors and carriage endstops. The docs/index.html results note now names
+  the bill of materials first. 48 unit tests pass, `node --check` passes on
+  app.js and form.spec.js, docs copies are byte-equal. CI on `fd46f30`: Unit
+  tests, Browser tests, Live smoke and Pages all passed. Playwright still
+  cannot run on this PC.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -231,12 +240,9 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-CI on `d43c784` is green (2026-12-25): Unit tests, Browser tests (mobile +
-desktop), Live smoke and Pages all passed. No code work is pending. The
-Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
-sudo); CI covers it. The new WIRING_AND_BOM.md text was checked in CLI output
-only; the live page was not viewed in a browser.
-
-Commit `e5902af` (PROGRESS only): Live smoke, Browser tests and Pages
-passed; the Unit tests run was still queued on runner capacity when this
-note was written.
+CI on `fd46f30` is green (2026-12-25): Unit tests, Browser tests (mobile +
+desktop), Live smoke and Pages all passed. The browser tests now confirm the
+downloaded WIRING_AND_BOM.md has the choice-based bill of materials and wiring.
+No code work is pending. The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was not
+viewed by hand in a browser.
