@@ -158,8 +158,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - Help buttons (`8eb0204`): CI unit tests, live smoke and Pages passed; browser
   tests passed the new `help buttons explain each choice` test on all three
   projects, but the first loads-with-catalog test failed: its exact label text
-  check saw `Gantry Style ?` because the help button is inside the label. The
-  check now uses `toContainText`; browser tests rechecked after push.
+  check saw `Gantry Style ?` because the help button is inside the label. Fix
+  `1b2e212` uses `toContainText`. On `1b2e212`: browser tests (all projects,
+  including the new help test), live smoke, Pages and the Ubuntu/Windows/
+  macOS 3.10 unit jobs passed; two macOS unit jobs were still queued.
   `node --check docs/app.js` passes; all 69 helpMap field ids map to an existing
   topic and all 43 topics are used. Playwright still cannot launch on this PC.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
@@ -169,6 +171,6 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI (unit, browser, live smoke, Pages) after the label-text test fix. The
-Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
-sudo); CI covers it.
+Confirm the two macOS unit jobs of `1b2e212` finish green (GitHub macOS runners
+are slow to start). The Playwright suite still cannot run on this PC
+(`libglib-2.0.so.0` missing, no sudo); CI covers it.
