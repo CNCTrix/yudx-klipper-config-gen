@@ -51,7 +51,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   Tool-Lite board, fuses, wires, 24 V distribution block, mains AC distribution
   block or busbar (when more than one mains load is fitted), bed connector,
   endstops, controller fan) plus a "Not in this bill of materials" list that links
-  yudx-klipper Step 2 for the eight hotend heaters and heater boards. A
+  yudx-klipper Step 2 for the eight hotend heaters and heater boards. The
+  generator file notes that yudx-klipper's configure.py joins it with the
+  toolchanger side into one combined WIRING_AND_BOM.md (via --from-config on
+  the bundle folder or manifest.json, or --wiring-and-bom). A
   "Wiring connections" section gives per-choice stepper, homing/endstops
   (sensorless DIAG, Z virtual endstop), probe, fan and toolhead wiring. Pinout
   rows follow the choices: AWD gives a0/a1/b0/b1 with carriage endstops and the
@@ -260,6 +263,14 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   byte-equal, `node --check docs/app.js` passes, CLI bundles for the example
   and the default config wrote 0 errors. CI on `c7c1631`: Unit tests,
   Browser tests, Live smoke and Pages all passed.
+- Handoff to yudx-klipper (2026-12-25): the generator WIRING_AND_BOM.md now
+  says in "Not in this bill of materials" and in "Hotend heater boards
+  (YUDX)" that yudx-klipper's configure.py reads it and writes one combined
+  WIRING_AND_BOM.md (bundle folder or manifest.json with --from-config, or
+  the file with --wiring-and-bom). The receiving change is in
+  CNCTrix/yudx-klipper (R258): combined file with printer side plus
+  toolchanger side, 280 unit tests pass there. 49 unit tests pass here,
+  docs copies are byte-equal.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -267,10 +278,9 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-CI on `c7c1631` is green (2026-12-25): Unit tests, Browser tests (mobile +
-desktop), Live smoke and Pages all passed. The mains inlet fuse covers the
-whole load (supplies + AC bed), the BOM lists the AC and 24 V distribution
-blocks and one mains branch fuse per PSU and the bed, and the YUDX
-heater-board PSU row links yudx-klipper. No code work is pending. The
-Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing,
-no sudo); CI covers it. The live page was not viewed by hand in a browser.
+The handoff note in WIRING_AND_BOM.md is pushed (2026-12-25); CI status:
+pending. The receiving side is CNCTrix/yudx-klipper R258 (combined
+WIRING_AND_BOM.md). CI on `c7c1631` was green (Unit tests, Browser tests,
+Live smoke, Pages). No other code work is pending. The Playwright suite
+still cannot run on this PC (`libglib-2.0.so.0` missing, no sudo); CI
+covers it. The live page was not viewed by hand in a browser.

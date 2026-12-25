@@ -1876,6 +1876,11 @@ def _wiring_bom_lines(
         "their fuses and dock fans are sized in the yudx-klipper guide: "
         f"[Step 2 - Wire the boards]({YUDX_WIRING_STEP_URL}) and "
         f"[Wiring and power]({YUDX_WIRING_URL}).",
+        "- The yudx-klipper configure.py reads this file (pass the bundle folder "
+        "or manifest.json to --from-config, or this file with --wiring-and-bom) "
+        "and writes one combined WIRING_AND_BOM.md with the heater boards, "
+        "their 24 V fuses and the mains and 24 V distribution for the whole "
+        "printer.",
         "- The extruder, extruder motor and driver, hotend, hotend fan, part fans "
         "and LEDs come from your toolchanger's config generator.",
         "- Frame, linear rails, belts, toolchanger hardware and the host computer "
@@ -2267,6 +2272,11 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         "5 A time-delay fuse; four Micro 4 boards: one 7.5 A or 10 A fuse per board). "
         "A separate 24 V supply for the heater boards is allowed; bond the negatives "
         "at one star point and never join the positive outputs.",
+        "",
+        "The yudx-klipper configure.py joins this printer side with its "
+        "toolchanger side into one WIRING_AND_BOM.md in the build folder "
+        "(--from-config <bundle>/manifest.json or --wiring-and-bom "
+        "<bundle>/WIRING_AND_BOM.md).",
         "",
         "## Fusing recommendations",
         "",

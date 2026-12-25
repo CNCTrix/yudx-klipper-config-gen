@@ -636,6 +636,7 @@ class YudxModeTests(unittest.TestCase):
         self.assertIn("| 2 | X/Y endstop switch or sensor | X PG6, Y PG9 |", wiring)
         self.assertIn("| 1 | 24 V controller fan | Pin PD12 |", wiring)
         self.assertIn("**Not in this bill of materials**", wiring)
+        self.assertIn("writes one combined WIRING_AND_BOM.md", wiring)
         self.assertNotIn("Hotend fan", wiring)
         self.assertNotIn("| Hotend heater", wiring)
 
