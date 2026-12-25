@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "YUDX printer geometry and leveling tables. YUDX is a toolchanger machine: CoreXY (flying gantry, fixed bed, 4 Z motors, QUAD_GANTRY_LEVEL) or Monolith (single belt, fixed gantry with moving bed, 2-4 Z motors, Z_TILT_ADJUST). Both offer AB (2) or AWD (4) XY motors. Both feed the yudx-klipper toolchanger via configure.py --from-config.",
+  "description": "YUDX printer geometry and leveling tables. YUDX is a toolchanger machine: CoreXY (flying gantry, fixed bed, 4 Z motors, QUAD_GANTRY_LEVEL) or Monolith (Monolith Gantry, CoreXY two-belt layout with the Y rails on the inside, fixed gantry with moving bed, 2-4 Z motors, Z_TILT_ADJUST). Both offer AB (2) or AWD (4) XY motors. Both feed the yudx-klipper toolchanger via configure.py --from-config.",
   "printers": [
     {
       "id": "yudx_corexy",
@@ -226,7 +226,7 @@
         {
           "id": "original",
           "label": "Original",
-          "notes": "YUDX Monolith: single belt drives X and Y together, fixed gantry with moving bed, 2, 3 or 4 Z motors, Z_TILT_ADJUST."
+          "notes": "YUDX Monolith: Monolith Gantry belt layout (CoreXY, two belts, Y rails on the inside), fixed gantry with moving bed, 2, 3 or 4 Z motors, Z_TILT_ADJUST."
         }
       ],
       "defaults": {
@@ -335,7 +335,7 @@
       "xy_drives": [
         {
           "id": "ab",
-          "label": "AB motors (2 XY drivers, single belt)"
+          "label": "AB motors (2 XY drivers)"
         },
         {
           "id": "awd",

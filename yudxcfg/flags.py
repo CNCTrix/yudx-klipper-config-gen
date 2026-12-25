@@ -11,7 +11,7 @@ FLAGS: dict[str, dict[str, Any]] = {
         'choices': [],
         'form_step': 1,
         'actions_input': True,
-        'help': 'Printer family: yudx_corexy (CoreXY) or yudx_monolith (single belt Monolith).',
+        'help': 'Printer family: yudx_corexy (CoreXY, flying gantry) or yudx_monolith (Monolith Gantry, CoreXY two-belt layout, fixed gantry).',
         'dest': 'printer',
         'append': False,
     },

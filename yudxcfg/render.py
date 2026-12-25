@@ -371,7 +371,8 @@ def render_printer_cfg(selection: Selection, generated_on: str | None = None) ->
     out.extend([
         "",
         "[printer]",
-        f"kinematics: {'generic_cartesian' if awd else sel.kinematics}",
+        # Monolith Gantry is CoreXY in Klipper; "monolith" is only the family label.
+        f"kinematics: {'generic_cartesian' if awd else 'corexy'}",
         f"max_velocity: {defaults['max_velocity']}",
         f"max_accel: {defaults['max_accel']}",
         f"max_z_velocity: {defaults['max_z_velocity']}",

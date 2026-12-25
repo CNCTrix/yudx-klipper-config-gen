@@ -1,6 +1,6 @@
 # YUDX Klipper Config Gen
 
-Generate a machine `printer.cfg` for YUDX toolchanger builds — CoreXY or Monolith kinematics. This is a **standalone** config generator: it produces a machine-only config bundle that you then feed into `yudx-klipper`'s `configure.py --from-config` to add the toolchanger files (`tool_0.cfg`…`tool_7.cfg`, `00_config.cfg`, etc.).
+Generate a machine `printer.cfg` for YUDX toolchanger builds — CoreXY or Monolith Gantry. Both are CoreXY in Klipper. This is a **standalone** config generator: it produces a machine-only config bundle that you then feed into `yudx-klipper`'s `configure.py --from-config` to add the toolchanger files (`tool_0.cfg`…`tool_7.cfg`, `00_config.cfg`, etc.).
 
 ## Run it now — Browser-based setup (no installation)
 
@@ -63,8 +63,8 @@ Two kinematics are supported:
 
 | Kinematics | Description |
 |------------|-------------|
-| **CoreXY** (default) | Independent X/Y belts; default gantry style is flying gantry |
-| **Monolith** | Single belt drives X and Y together; default gantry style is fixed gantry |
+| **CoreXY** (default) | Stock Voron CoreXY belt path; default gantry style is flying gantry |
+| **Monolith** | Monolith Gantry CoreXY layout (two belts, flipped belt path, Y rails on the inside, front X rail); default gantry style is fixed gantry |
 
 Each printer offers two gantry styles:
 

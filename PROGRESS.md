@@ -25,10 +25,12 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   any other repo. YUDX mode is default: machine-only `printer.cfg` with no
   `[extruder]`, hotend fan, part fans or LEDs; controller fan is kept.
 - **YUDX printer families, gantry styles and drives**:
-  - CoreXY (`yudx_corexy`): independent X/Y belts; default gantry style is
-    flying gantry. AB (2 XY drivers) or AWD (4 XY motors).
-  - Monolith (`yudx_monolith`): single belt drives X and Y together; default
-    gantry style is fixed gantry. AB or AWD.
+  - CoreXY (`yudx_corexy`): stock Voron CoreXY belt path; default gantry
+    style is flying gantry. AB (2 XY drivers) or AWD (4 XY motors).
+  - Monolith (`yudx_monolith`): Monolith Gantry CoreXY layout (two belts,
+    flipped belt path, Y rails on the inside); default gantry style is fixed
+    gantry. AB or AWD. Both families write `kinematics: corexy` to
+    `printer.cfg`; `monolith` is only the family label in the manifest.
   - Both printers offer **Flying gantry** (4 Z motors, fixed bed,
     `quad_gantry_level`) and **Fixed gantry** (4, 3 or 2 Z motors, moving bed,
     `z_tilt` with Z positions and probe points adjusted per motor count). The
@@ -123,6 +125,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   point to yudx-klipper Step 2 and `wiring/README.md`.
 - Done (2026-12-24): the full corexy motion-motor catalog is copied into
   `data/motion_motors.json` (and the `docs/` copy), keeping the old YUDX entries.
+- Corrected (2026-12-25): Monolith is not a single-belt gantry. The Monolith
+  Gantry is a CoreXY platform with two belts (flipped belt path, Y rails on the
+  inside, front X rail); the H-bot is the single-belt layout. Removed the
+  "single belt" text from `data/printers.json`, `data/flags.json` (and
+  regenerated `yudxcfg/flags.py`), `README.md` and `chat-knowledge.json`, and
+  `printer.cfg` now writes `kinematics: corexy` for Monolith (`monolith` is not
+  a valid Klipper kinematics value; the manifest keeps the family label).
 - Done (2026-12-24): corexy-style **?** help buttons on every field, using the
   same `helpMap` / `chat-knowledge.json` pattern; YUDX-specific answers (machine
   only, flying/fixed gantry, AWD, 19 boards, 24/48 V, Tool-Lite, Omron probe,
@@ -171,6 +180,5 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Confirm the two macOS unit jobs of `1b2e212` finish green (GitHub macOS runners
-are slow to start). The Playwright suite still cannot run on this PC
-(`libglib-2.0.so.0` missing, no sudo); CI covers it.
+Check CI on the Monolith CoreXY correction commit. The Playwright suite still
+cannot run on this PC (`libglib-2.0.so.0` missing, no sudo); CI covers it.

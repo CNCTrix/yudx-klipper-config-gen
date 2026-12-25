@@ -647,7 +647,7 @@ class Selection:
 
     @property
     def kinematics(self) -> str:
-        """Kinematics: corexy or monolith."""
+        """Printer family label: corexy or monolith (both use Klipper corexy)."""
         return self.printer["kinematics"]
 
     @property

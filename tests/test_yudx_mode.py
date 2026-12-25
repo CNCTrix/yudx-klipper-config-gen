@@ -62,7 +62,8 @@ class YudxModeTests(unittest.TestCase):
     def test_yudx_monolith_kinematics(self):
         sel = self.select(printer_id="yudx_monolith")
         cfg = render_printer_cfg(sel)
-        self.assertIn("kinematics: monolith", cfg)
+        self.assertIn("kinematics: corexy", cfg)
+        self.assertNotIn("kinematics: monolith", cfg)
 
     def test_yudx_validates(self):
         sel = self.select()
