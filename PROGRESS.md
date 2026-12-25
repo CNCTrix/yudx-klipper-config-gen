@@ -74,7 +74,11 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 - **Guided web wizard**: Step 1 has printer, Gantry Style (flying/fixed),
   XY drive (AB/AWD), bed, Z motors (4 for flying; 4/3/2 for fixed), motors,
   enclosure and power. Step 1's "Bed and power" section has bed power, mains
-  supply, bed heater rating, bed thermistor, filament and XY pulley. The DC bed
+  supply, bed heater rating, bed thermistor, filament and XY pulley. The XY
+  pulley select offers 16T/20T GT2 and the GT1.5 (1.5 mm pitch) upgrade
+  pulleys 21T (31.5 mm), 26T (39 mm) and 27T (40.5 mm) per motor turn; the
+  choice sets `xy_rotation_distance` and the manifest keeps it. The kit
+  changes the XY drive pulleys only, not the Z pulleys. The DC bed
   hint and `WIRING_AND_BOM.md` show the board's BED output limit
   (`supply.bed_output_amps`, 10 A planning default) and warn when an external
   MOSFET is needed. `WIRING_AND_BOM.md` and `FIRMWARE.md` now compute the
@@ -185,6 +189,14 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   still queued.
 - Earlier `c82e649` (PROGRESS only) showed Unit tests as failure: two macOS jobs
   were cancelled by the runner, all other jobs passed.
+- GT1.5 XY pulley option (`8d0a91e`, 2026-12-25): `xy_pulley` adds
+  `gt15_21`, `gt15_26`, `gt15_27`; model maps them to 31.5, 39 and 40.5 mm
+  rotation_distance, the manifest round-trips the choice, the help topic is
+  updated, and flags.json / flags.py are regenerated (76 flags). 42 unit
+  tests pass, `node --check docs/app.js` passes, JSON parses, docs copies
+  are byte-equal. CLI run wrote `rotation_distance: 40.5` (Monolith, 27T)
+  and `31.5` (CoreXY, 21T). Browser tests not changed (16T path only);
+  the page was not viewed in a browser.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -192,7 +204,7 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check the remaining macOS unit jobs of `6ac53d0` (run 51692305070) and
-`2cf69d7` (run 51692811613) when GitHub starts the runners. No failures are
-known. The Playwright suite still cannot run on this PC
+Check CI for `8d0a91e` (GT1.5 XY pulley option) and the remaining macOS
+unit jobs of `6ac53d0` (run 51692305070) and `2cf69d7` (run 51692811613).
+No failures are known. The Playwright suite still cannot run on this PC
 (`libglib-2.0.so.0` missing, no sudo); CI covers it.
