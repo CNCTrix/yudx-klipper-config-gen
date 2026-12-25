@@ -48,8 +48,9 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   (mainboard and drivers incl. 48 V roles, X/Y/Z motors with AWD counts, XY
   pulley set incl. GT1.5, probe, bed thermistor, bed heater with MOSFET/SSR or
   mains SSR, thermal fuse, 24 V and 48 V supplies, CAN adapter and terminators,
-  Tool-Lite board, fuses, wires, distribution block, bed connector, endstops,
-  controller fan) plus a "Not in this bill of materials" list that links
+  Tool-Lite board, fuses, wires, 24 V distribution block, mains AC distribution
+  block or busbar (when more than one mains load is fitted), bed connector,
+  endstops, controller fan) plus a "Not in this bill of materials" list that links
   yudx-klipper Step 2 for the eight hotend heaters and heater boards. A
   "Wiring connections" section gives per-choice stepper, homing/endstops
   (sensorless DIAG, Z virtual endstop), probe, fan and toolhead wiring. Pinout
@@ -244,6 +245,20 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   are byte-equal, CLI run for the Leviathan / 355 mm / AC 750 W / 48 V config
   wrote a 0-error bundle. CI on `bce6a1d`: Browser tests, Live smoke and Pages
   passed; Unit tests was still queued on runner capacity when checked.
+- Mains AC distribution (2026-12-25): each mains load now has its own branch
+  fuse from a mains distribution block: 24 V PSU, 48 V PSU (when fitted),
+  AC bed (when fitted), and the YUDX heater-board 24 V PSU (sized in
+  yudx-klipper) as an optional row in a new "Mains AC distribution" table.
+  The block or busbar (rated at least the inlet fuse, live/neutral/earth) is
+  in the BOM when more than one mains load is fitted. Per-supply branch fuses
+  replace the single "PSU mains input" fuse: for the Leviathan / 355 mm /
+  AC 750 W / 48 V 120 V config the BOM shows 5 A for the 24 V PSU, 5 A for
+  the 48 V PSU, 10 A for the AC bed, 15 A inlet (14 AWG), plus the AC and
+  24 V distribution blocks. The 48 V rail gets its own fuse and terminal, and
+  the DC bed split note and mains section say each 24 V supply needs its own
+  24 V block with negatives bonded once. 49 unit tests pass, docs copies are
+  byte-equal, `node --check docs/app.js` passes, CLI bundles for the example
+  and the default config wrote 0 errors.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -251,9 +266,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Mains inlet fuse fix `bce6a1d` (2026-12-25): Browser tests, Live smoke and
-Pages passed; Unit tests was still queued on runner capacity when checked.
-Check Unit tests on `bce6a1d` next; 49 unit tests pass locally. No other
-code work is pending. The Playwright suite still cannot run on this PC
+Mains AC distribution change is pushed (2026-12-25); CI status: pending.
+Check CI next; 49 unit tests pass locally. The mains inlet fuse fix
+`bce6a1d` had Browser tests, Live smoke and Pages green; Unit tests was
+still queued on runner capacity when checked. No other code work is
+pending. The Playwright suite still cannot run on this PC
 (`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was not
 viewed by hand in a browser.

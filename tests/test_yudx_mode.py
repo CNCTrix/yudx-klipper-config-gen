@@ -631,7 +631,8 @@ class YudxModeTests(unittest.TestCase):
         self.assertIn("| 1 | Fuse, 10 A | Mainboard 24 V branch |", wiring)
         self.assertIn("| 1 | Fuse or breaker, 30 A | Main 24 V PSU feed |", wiring)
         self.assertIn("| 1 | Mains inlet fuse or breaker, 10 A |", wiring)
-        self.assertIn("| 1 | Distribution block or busbar |", wiring)
+        self.assertIn("| 1 | 24 V distribution block or busbar |", wiring)
+        self.assertNotIn("Mains distribution block", wiring)
         self.assertIn("| 2 | X/Y endstop switch or sensor | X PG6, Y PG9 |", wiring)
         self.assertIn("| 1 | 24 V controller fan | Pin PD12 |", wiring)
         self.assertIn("**Not in this bill of materials**", wiring)
@@ -722,31 +723,69 @@ class YudxModeTests(unittest.TestCase):
         self.assertIn("| 1 | 24 V DC power supply | At least 250 W (10.4 A) |", wiring)
         self.assertIn("| 1 | 48 V DC power supply | At least 200 W (4.2 A) |", wiring)
         self.assertIn("| 1 | Fuse or breaker, 10 A | AC bed mains branch |", wiring)
-        self.assertIn("| 1 | Fuse or breaker, 6.3 A | PSU mains input |", wiring)
+        self.assertIn(
+            "| 1 | Fuse or breaker, 5 A | 24 V PSU mains input | 18 AWG wire "
+            "minimum; from the mains distribution block |",
+            wiring,
+        )
+        self.assertIn(
+            "| 1 | Fuse or breaker, 5 A | 48 V PSU mains input | 18 AWG wire "
+            "minimum; from the mains distribution block |",
+            wiring,
+        )
         self.assertIn(
             "| 1 | Mains inlet fuse or breaker, 15 A | 120 V / 60 Hz input | "
             "14 AWG wire minimum; whole machine, matched to the mains cable |",
             wiring,
         )
+        self.assertIn(
+            "| 1 | Mains distribution block or busbar (AC) | Rated at least 15 A "
+            "at 120 V |",
+            wiring,
+        )
         self.assertIn("| AC bed heater | 10 A | 16 AWG |", wiring)
-        self.assertIn("| PSU mains input | 6.3 A | 18 AWG |", wiring)
+        self.assertIn("| 24 V PSU mains input | 5 A | 18 AWG |", wiring)
+        self.assertIn("| 48 V PSU mains input | 5 A | 18 AWG |", wiring)
         self.assertIn("| Mains inlet | 15 A | 14 AWG |", wiring)
         self.assertIn("| Mains wire | 16 AWG minimum", wiring)
-        self.assertIn("fit a 6.3 A fuse or breaker on their mains input", wiring)
+        self.assertIn("### Mains AC distribution", wiring)
+        self.assertIn("| 24 V PSU | 250 W | 2.5 A | 5 A | 18 AWG |", wiring)
+        self.assertIn("| 48 V PSU | 200 W | 2.0 A | 5 A | 18 AWG |", wiring)
+        self.assertIn("| AC bed heater | 750 W | 6.2 A | 10 A | 16 AWG |", wiring)
+        self.assertIn("| YUDX heater-board 24 V PSU (if fitted) |", wiring)
         self.assertIn(
-            "fit a 15 A inlet fuse or breaker and 14 AWG or larger mains wire",
+            "Fused branches at the mains distribution block: 5 A on the 24 V PSU "
+            "branch, 5 A on the 48 V PSU branch, 10 A on the AC bed branch.",
+            wiring,
+        )
+        self.assertIn(
+            "fit a 15 A inlet fuse or breaker and 14 AWG or larger mains wire to "
+            "the block",
+            wiring,
+        )
+        self.assertIn(
+            "The AC bed adds 6.2 A. The whole machine draws about 11.8 A",
             wiring,
         )
 
         dc = render_wiring_md(self.select(bed_power="dc", bed_watts="360"))
         self.assertIn("| 1 | Mains inlet fuse or breaker, 10 A |", dc)
         self.assertNotIn("PSU mains input", dc)
+        self.assertNotIn("Mains distribution block", dc)
+
+        hv = render_wiring_md(
+            self.select(board_id="mellow_super8_hv", psu_voltage="48")
+        )
+        self.assertIn("| 1 | Mains distribution block or busbar (AC) |", hv)
+        self.assertIn("| 1 | Fuse or breaker, 5 A | 48 V PSU mains input |", hv)
+        self.assertIn("48 V PSU |", hv)
 
     def test_wiring_hv_bom_lists_48v_rail(self):
         wiring = render_wiring_md(
             self.select(board_id="mellow_super8_hv", psu_voltage="48")
         )
         self.assertIn("TMC5160 on the 48 V input for x, y, z0", wiring)
+        self.assertIn("Use a 48 V supply rated for at least 200 W (4.2 A)", wiring)
         self.assertIn("| 1 | 48 V DC power supply |", wiring)
         self.assertIn("| 1 | Fuse, 5 A | 48 V rail |", wiring)
         self.assertIn("| As needed | Wire, 18 AWG | 48 V rail, 5 A fuse |", wiring)

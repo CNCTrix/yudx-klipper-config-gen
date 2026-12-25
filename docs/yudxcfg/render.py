@@ -822,14 +822,16 @@ def _mains_label(sel: Selection) -> str:
 def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
     """Mains draw of the supplies and bed, with an inlet fuse and circuit check.
 
-    The mains inlet feeds the supplies and, with an AC bed, the bed branch.
-    The inlet fuse is sized for that whole load; the supply mains input fuse
-    and the AC bed branch fuse are sized for their own share.
+    The mains inlet feeds the 24 V PSU, the 48 V PSU (when fitted) and the AC
+    bed (when fitted). The inlet fuse is sized for the whole load; each PSU and
+    the AC bed get their own fused branch at the mains distribution block.
     """
     volts, hz = _mains_values(sel)
     psu_watts = budget["recommended"] + budget.get("hv_recommended", 0)
-    # Supplies are typically 85-90 % efficient; use the conservative end.
-    amps = psu_watts / (volts * 0.85)
+
+    def mains_amps(watts: float) -> float:
+        # Supplies are typically 85-90 % efficient; use the conservative end.
+        return watts / (volts * 0.85)
 
     def mains_fuse(value: float) -> float:
         wanted = max(value, 0.1) * 1.25
@@ -838,7 +840,10 @@ def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
             float((int(wanted) // 5 + 1) * 5),
         )
 
-    psu_fuse = mains_fuse(amps)
+    amps = mains_amps(psu_watts)
+    psu_fuse = mains_fuse(mains_amps(budget["recommended"]))
+    hv_watts = budget.get("hv_recommended", 0) if budget.get("hv") else 0
+    hv_psu_fuse = mains_fuse(mains_amps(hv_watts)) if hv_watts else 0.0
     mains_id = str((sel.mains or {}).get("id") or "")
     circuit = 20.0 if mains_id == "na_240_60" else (15.0 if volts <= 127 else 16.0)
     next_circuit = next(
@@ -846,25 +851,40 @@ def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
         32.0,
     )
     bed = float(sel.bed_watts) if sel.bed_power == "ac" else 0.0
-    load = (psu_watts + bed) / (volts * 0.85)
+    load = mains_amps(psu_watts + bed)
     inlet_fuse = mains_fuse(load)
     inlet_wire = _wire_for(inlet_fuse)
-    if inlet_fuse > psu_fuse:
-        lines = [
+    loads = 1 + (1 if hv_watts else 0) + (1 if bed else 0)
+    lines: list[str] = []
+    if bed or hv_watts:
+        lines.append(
             f"- The supplies draw about {amps:.1f} A at {volts:g} V / {hz} Hz "
-            f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little "
-            f"less); fit a {psu_fuse:g} A fuse or breaker on their mains input.",
+            f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little less)."
+        )
+    branch_bits = []
+    if psu_fuse < inlet_fuse:
+        branch_bits.append(f"{psu_fuse:g} A on the 24 V PSU branch")
+    if hv_psu_fuse:
+        branch_bits.append(f"{hv_psu_fuse:g} A on the 48 V PSU branch")
+    if bed:
+        branch_bits.append(f"{budget['ac_fuse']} A on the AC bed branch")
+    if branch_bits:
+        lines.append(
+            "- Fused branches at the mains distribution block: "
+            + ", ".join(branch_bits) + "."
+        )
+    if bed:
+        lines.append(
             f"- The AC bed adds {bed / volts:.1f} A. The whole machine draws about "
             f"{load:.1f} A on the mains; fit a {inlet_fuse:g} A inlet fuse or "
-            f"breaker and {inlet_wire} or larger mains wire before the bed and "
-            "supply branches.",
-        ]
+            f"breaker and {inlet_wire} or larger mains wire to the block."
+        )
     else:
-        lines = [
-            f"- The machine draws about {load:.1f} A at {volts:g} V / {hz} Hz "
-            f"({psu_watts + bed:g} W at 85 % efficiency; a 90 % supply draws a "
-            f"little less); fit a {inlet_fuse:g} A inlet fuse or breaker.",
-        ]
+        lines.append(
+            f"- The machine draws about {amps:.1f} A at {volts:g} V / {hz} Hz "
+            f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little "
+            f"less); fit a {inlet_fuse:g} A inlet fuse or breaker."
+        )
     if load > circuit * 0.8:
         lines.append(
             f"- The bed and supply together draw about {load:.1f} A on the mains, "
@@ -872,9 +892,92 @@ def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
             f"{next_circuit:g} A circuit (or a smaller bed) instead."
         )
     return {"volts": volts, "hz": hz, "watts": psu_watts, "amps": amps,
-            "fuse": inlet_fuse, "psu_fuse": psu_fuse, "inlet_fuse": inlet_fuse,
-            "inlet_wire": inlet_wire, "circuit": circuit, "load": load,
-            "lines": lines}
+            "fuse": inlet_fuse, "psu_fuse": psu_fuse,
+            "psu_watts": budget["recommended"], "hv_psu_fuse": hv_psu_fuse,
+            "hv_watts": hv_watts, "inlet_fuse": inlet_fuse,
+            "inlet_wire": inlet_wire, "loads": loads, "bed": bed,
+            "bed_amps": (bed / volts) if bed else 0.0, "circuit": circuit,
+            "load": load, "lines": lines}
+
+
+def _mains_branch_lines(
+    sel: Selection, budget: dict[str, Any], mains_supply: dict[str, Any]
+) -> list[str]:
+    """Mains AC distribution: one fused branch per PSU and the AC bed."""
+    volts = mains_supply["volts"]
+    hz = mains_supply["hz"]
+    yudx_psu_amps = 445 / (volts * 0.85)
+    rows = [
+        (
+            "24 V PSU",
+            f"{mains_supply['psu_watts']:g} W",
+            f"{mains_supply['psu_watts'] / (volts * 0.85):.1f} A",
+            f"{mains_supply['psu_fuse']:g} A",
+            _wire_for(mains_supply["psu_fuse"]),
+        ),
+    ]
+    if mains_supply["hv_watts"]:
+        rows.append((
+            "48 V PSU",
+            f"{mains_supply['hv_watts']:g} W",
+            f"{mains_supply['hv_watts'] / (volts * 0.85):.1f} A",
+            f"{mains_supply['hv_psu_fuse']:g} A",
+            _wire_for(mains_supply["hv_psu_fuse"]),
+        ))
+    if mains_supply["bed"]:
+        rows.append((
+            "AC bed heater",
+            f"{mains_supply['bed']:g} W",
+            f"{mains_supply['bed_amps']:.1f} A",
+            f"{budget['ac_fuse']} A",
+            budget["ac_wire"],
+        ))
+    rows.append((
+        "YUDX heater-board 24 V PSU (if fitted)",
+        "Sized in yudx-klipper, about 450 W with all eight heaters on",
+        f"about {yudx_psu_amps:.1f} A",
+        "Sized for the PSU",
+        "See yudx-klipper",
+    ))
+    lines = [
+        "### Mains AC distribution",
+        "",
+        f"The {volts:g} V / {hz} Hz inlet feeds these mains loads. When more than "
+        f"one is fitted, split it at a mains distribution block or busbar rated "
+        f"at least {mains_supply['inlet_fuse']:g} A, with live, neutral and "
+        "earth. Give each load its own fused branch close to the block:",
+        "",
+        "| Load | Power | Current on mains | Branch fuse | Wire |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    lines.extend("| " + " | ".join(row) + " |" for row in rows)
+    current_note = (
+        "- The supply currents include the 85 % efficiency allowance; the AC "
+        f"bed current is the heater load at {volts:g} V."
+        if mains_supply["bed"]
+        else "- The supply currents include the 85 % efficiency allowance."
+    )
+    lines.extend([
+        "",
+        current_note,
+        "- Where a branch fuse equals the inlet fuse, one fuse can protect that "
+        "branch: fit it at the inlet, before the block.",
+        "- The YUDX heater-board 24 V PSU is sized in yudx-klipper "
+        f"[Wiring and power]({YUDX_WIRING_URL}). The inlet fuse and circuit check "
+        "above cover the printer side only: if that PSU shares this inlet, add "
+        f"its mains current (about {yudx_psu_amps:.1f} A at {volts:g} V for the "
+        "all-heaters-on load) to the inlet load and fit a larger inlet fuse or "
+        "breaker and wire.",
+        "- Give each 24 V supply its own 24 V distribution block. Bond the "
+        "negatives of two supplies at one star point only, and never join the "
+        "positive outputs.",
+        "- Keep mains wiring in its own compartment, away from the 24 V and 48 V "
+        "wiring. Bond the frame, the bed plate and every PSU chassis to "
+        "protective earth at the inlet earth.",
+        "- A large DC bed can use its own 24 V supply: give that supply its own "
+        "fused mains branch and its own 24 V distribution block.",
+    ])
+    return lines
 
 
 def _power_budget(sel: Selection) -> dict[str, Any]:
@@ -1662,9 +1765,17 @@ def _wiring_bom_lines(
         add(
             "1",
             f"Fuse or breaker, {mains_supply['psu_fuse']:g} A",
-            "PSU mains input",
-            f"{_wire_for(mains_supply['psu_fuse'])} wire minimum; supplies only, "
-            "downstream of the inlet",
+            "24 V PSU mains input",
+            f"{_wire_for(mains_supply['psu_fuse'])} wire minimum; from the mains "
+            "distribution block",
+        )
+    if mains_supply["hv_psu_fuse"]:
+        add(
+            "1",
+            f"Fuse or breaker, {mains_supply['hv_psu_fuse']:g} A",
+            "48 V PSU mains input",
+            f"{_wire_for(mains_supply['hv_psu_fuse'])} wire minimum; from the "
+            "mains distribution block",
         )
     add(
         "1",
@@ -1673,11 +1784,21 @@ def _wiring_bom_lines(
         f"{mains_supply['inlet_wire']} wire minimum; whole machine, matched to "
         "the mains cable",
     )
+    if mains_supply["loads"] > 1:
+        add(
+            "1",
+            "Mains distribution block or busbar (AC)",
+            f"Rated at least {mains_supply['inlet_fuse']:g} A at "
+            f"{mains_supply['volts']:g} V",
+            "Live, neutral and earth; one fused branch per mains load; keep "
+            "mains and DC wiring apart",
+        )
     add(
         "1",
-        "Distribution block or busbar",
+        "24 V distribution block or busbar",
         f"Rated at least {budget['psu_fuse']} A",
-        "One fused branch per circuit; ground star point at the PSU negative",
+        "One per 24 V supply; one fused branch per circuit; ground star point "
+        "at the PSU negative",
     )
 
     wire_rows = [
@@ -2079,7 +2200,9 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
             "Either size one supply for everything, as above, or give the bed its "
             f"own supply of at least {budget['bed'] * budget['headroom']:.0f} W and run "
             f"the rest on {budget['aux_recommended']} W "
-            f"({budget['aux_amps']:.1f} A), with the negatives bonded at one point.",
+            f"({budget['aux_amps']:.1f} A), with the negatives bonded at one point. "
+            "Give each 24 V supply its own 24 V distribution block and its own "
+            "fused mains branch.",
             "",
         ])
     if budget["hv"]:
@@ -2091,8 +2214,11 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
             "24 V.",
             "",
             f"Use a 48 V supply rated for at least {budget['hv_recommended']} W "
-            f"({budget['hv_amps']:.1f} A). Feed only the board's HV driver input; bond "
-            "the 48 V 0 V to the 24 V 0 V at one point and earth both chassis.",
+            f"({budget['hv_amps']:.1f} A). Feed only the board's HV driver input, "
+            "through its own fuse and terminal (not a tap from the 24 V block); "
+            "bond the 48 V 0 V to the 24 V 0 V at one point and earth both "
+            "chassis. Its mains input is a separate fused branch at the mains "
+            "distribution block.",
             "",
         ])
     branches = []
@@ -2104,12 +2230,13 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
     out.extend([
         "**24 V PSU wiring**",
         "",
-        f"- PSU + -> main fuse or breaker of {budget['psu_fuse']} A -> a distribution "
-        "block or busbar.",
+        f"- PSU + -> main fuse or breaker of {budget['psu_fuse']} A -> the 24 V "
+        "distribution block or busbar.",
         f"- Feed wire: {budget['psu_wire']} minimum for the {budget['psu_fuse']} A fuse.",
         "- Fused branches from the block: " + ", ".join(branches) + ".",
-        "- The PSU's mains input needs its own fuse or switch, protective earth and a "
-        "strain-relieved compartment separate from the low-voltage side.",
+        "- Each PSU's mains input needs its own fuse or switch from the mains "
+        "distribution block, protective earth and a strain-relieved compartment "
+        "separate from the low-voltage side.",
         f"- It must accept your {mains_supply['volts']:g} V / {mains_supply['hz']} Hz "
         "supply: most supplies are 100-240 V, 50/60 Hz, and a 115/230 V selector "
         "model must be set to the matching voltage.",
@@ -2118,6 +2245,8 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         "separately and bond the two supply negatives at one point only. Never "
         "parallel the positive outputs of two supplies (yudx-klipper Wiring and "
         "power).",
+        "",
+        *_mains_branch_lines(sel, budget, mains_supply),
         "",
         *_bed_wiring_lines(sel, budget),
         "",
@@ -2180,9 +2309,15 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         )
     if mains_supply["psu_fuse"] < mains_supply["inlet_fuse"]:
         out.append(
-            f"| PSU mains input | {mains_supply['psu_fuse']:g} A "
+            f"| 24 V PSU mains input | {mains_supply['psu_fuse']:g} A "
             f"| {_wire_for(mains_supply['psu_fuse'])} "
-            "| supplies only, downstream of the inlet |"
+            "| from the mains distribution block |"
+        )
+    if mains_supply["hv_psu_fuse"]:
+        out.append(
+            f"| 48 V PSU mains input | {mains_supply['hv_psu_fuse']:g} A "
+            f"| {_wire_for(mains_supply['hv_psu_fuse'])} "
+            "| from the mains distribution block |"
         )
     out.append(
         f"| Mains inlet | {mains_supply['inlet_fuse']:g} A "

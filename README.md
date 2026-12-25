@@ -48,7 +48,7 @@ The generated bundle contains:
 | `printer.cfg` | Machine config: MCU, steppers (X/Y/Z), heater bed, controller fan, probe, leveling, safe Z home, G32/PARK |
 | `essential_macros.cfg` | PRINT_START, PRINT_END, bed mesh (unless disabled) and input shaper starters (omitted with `--no-starters`) |
 | `FIRMWARE.md` | MCU, bootloader, clock, flash commands per board, plus CAN/Tool-Lite notes |
-| `WIRING_AND_BOM.md` | Choice-based bill of materials, per-choice wiring connections and pinout, power budget, fuse sizing, carriage and CAN adapter section |
+| `WIRING_AND_BOM.md` | Choice-based bill of materials, per-choice wiring connections and pinout, power budget, fuse sizing, mains AC distribution (inlet, branch fuses, AC distribution block, 24 V and 48 V supplies), carriage and CAN adapter section |
 | `VERIFY.md` | Commissioning checklist |
 | `FRAME_FIT.md` | Measured frame fit check; only written when frame measurements are supplied |
 | `manifest.json` | Every selection, assumptions, validation results, sources |
