@@ -10,7 +10,7 @@ from copy import deepcopy
 from datetime import date
 from typing import Any
 
-from .model import Selection
+from .model import Selection, awd_needs_toolhead
 
 SERIAL_PLACEHOLDER = "/dev/serial/by-id/REPLACE_WITH_YOUR_MCU_ID"
 THERMISTOR_PLACEHOLDER = "REPLACE_WITH_YOUR_THERMISTOR"
@@ -1337,12 +1337,613 @@ def render_verify_md(selection: Selection, generated_on: str | None = None) -> s
     return "\n".join(out).rstrip() + "\n"
 
 
+def _wiring_stepper_roles(sel: Selection) -> list[tuple[str, str, str, str]]:
+    # (label, pins key, driver role key, Klipper stepper section)
+    if sel.xy_drive == "awd":
+        roles = [
+            ("a0 (X)", "x", "x", "[stepper a0]"),
+            ("a1 (X)", "x1", "x1", "[stepper a1]"),
+            ("b0 (Y)", "y", "y", "[stepper b0]"),
+            ("b1 (Y)", "y1", "y1", "[stepper b1]"),
+        ]
+        for index in range(sel.z_motors):
+            pins_key = "z0" if index == 0 else f"z{index}"
+            stepper = "z" if index == 0 else f"z{index}"
+            label = "Z" if index == 0 else f"Z{index}"
+            roles.append((label, pins_key, pins_key, f"[stepper {stepper}]"))
+        return roles
+    roles = [("X", "x", "x", "[stepper_x]"), ("Y", "y", "y", "[stepper_y]")]
+    for index in range(sel.z_motors):
+        pins_key = "z0" if index == 0 else f"z{index}"
+        stepper = "z" if index == 0 else f"z{index}"
+        label = "Z" if index == 0 else f"Z{index}"
+        roles.append((label, pins_key, pins_key, f"[stepper_{stepper}]"))
+    return roles
+
+
+def _wiring_driver_section(
+    role_key: str, stepper_section: str, driver: dict[str, Any]
+) -> str:
+    tmc = f"tmc{int(str(_driver_type(driver, role_key)).replace('tmc', ''))}"
+    return f"[{tmc} {stepper_section[1:]}"
+
+
+def _wiring_bom_lines(
+    sel: Selection, budget: dict[str, Any], mains_supply: dict[str, Any]
+) -> list[str]:
+    pins = sel.pins
+    board = sel.board
+    awd = sel.xy_drive == "awd"
+    tool_lite = sel.carriage == "tool-lite"
+    probe_cfg = sel.probe or {}
+    probe_id = probe_cfg.get("id", "inductive")
+    no_probe = probe_id in ("none", "sensorless")
+    motors = sel.motion_motors or {}
+    xy_qty = 2 if awd else 1
+    z_qty = sel.z_motors
+    rows: list[tuple[str, str, str, str]] = []
+
+    def add(qty: str, part: str, spec: str, note: str = "") -> None:
+        rows.append((qty, part, spec, note))
+
+    driver_type = str(sel.driver.get("type", "")).upper()
+    driver_mode = str(sel.driver.get("mode", "")).upper()
+    board_note = f"Onboard drivers: {driver_type} ({driver_mode})"
+    if budget["hv"]:
+        hv_type = str((sel.hv_driver or {}).get("type", "")).upper()
+        roles = ", ".join(str(role) for role in (budget.get("hv_roles") or sel.hv_roles or []))
+        board_note += f"; {hv_type} on the 48 V input for {roles}"
+    add(
+        "1",
+        board["name"],
+        f"MCU {sel.firmware.get('mcu', '')}; {sel.variant.get('label', '')}",
+        board_note,
+    )
+
+    def motor_row(axis: str, label: str) -> tuple[str, str, str]:
+        motor = motors.get(axis) or {}
+        name = motor.get("name") or f"{label} stepper motor"
+        rated = motor.get("rated_current")
+        steps = motor.get("full_steps_per_rotation", "200")
+        spec = (
+            f"{rated} A/phase, {steps} full steps/rev"
+            if rated
+            else f"{steps} full steps/rev"
+        )
+        return name, spec, str(motor.get("id", ""))
+
+    x_name, x_spec, x_id = motor_row("x", "X")
+    y_name, y_spec, y_id = motor_row("y", "Y")
+    if (x_id, x_name, x_spec) == (y_id, y_name, y_spec):
+        xy_note = "X: a0 and a1; Y: b0 and b1" if awd else "X and Y"
+        add(str(xy_qty * 2), x_name, x_spec, xy_note)
+    else:
+        add(
+            str(xy_qty),
+            x_name,
+            x_spec,
+            "AWD: two X motors (a0 and a1)" if awd else "X driver output",
+        )
+        add(
+            str(xy_qty),
+            y_name,
+            y_spec,
+            "AWD: two Y motors (b0 and b1)" if awd else "Y driver output",
+        )
+    z_name, z_spec, _ = motor_row("z", "Z")
+    add(str(z_qty), z_name, z_spec, f"{z_qty} Z motors")
+
+    pulleys = {
+        "gt15_21": ("21T GT1.5", "31.5", "16T GT2"),
+        "gt15_26": ("26T GT1.5", "39", "20T GT2"),
+        "gt15_27": ("27T GT1.5", "40.5", "20T GT2"),
+    }
+    if sel.xy_pulley in pulleys:
+        label, distance, replaces = pulleys[sel.xy_pulley]
+        add(
+            "1 set",
+            "XY pulley set",
+            f"{label}, {distance} mm per motor turn",
+            f"Replaces {replaces}; XY drive pulleys and idlers only, Z stays GT2",
+        )
+    elif sel.xy_pulley:
+        add(
+            "1 set",
+            f"XY pulley, {sel.xy_pulley}T GT2",
+            f"{float(sel.xy_pulley) * 2:g} mm per motor turn",
+            "GT2 pitch 2 mm",
+        )
+
+    if not no_probe:
+        probe_name = probe_cfg.get("name", probe_id)
+        if probe_id == "bltouch":
+            sensor = sel.probe_pin or "REPLACE_WITH_YOUR_BLTOUCH_SENSOR_PIN"
+            control = sel.probe_control_pin or "REPLACE_WITH_YOUR_BLTOUCH_CONTROL_PIN"
+            spec = f"Sensor pin {sensor}, control pin {control}"
+        elif probe_id in ("beacon", "cartographer"):
+            serial = probe_cfg.get("serial_placeholder", "REPLACE_WITH_SERIAL")
+            spec = f"Serial connection ({serial})"
+        else:
+            spec = f"Probe pin {sel.probe_pin or 'N/A'}"
+        add(
+            "1",
+            probe_name,
+            spec,
+            f"Offsets X {sel.probe_x_offset}, Y {sel.probe_y_offset}; measure them",
+        )
+
+    thermistor = sel.bed_thermistor or {}
+    if thermistor:
+        sensor_type = thermistor.get("sensor_type", thermistor.get("id", ""))
+        add(
+            "1",
+            f"Bed thermistor ({sensor_type})",
+            "Fits [heater_bed] sensor_type",
+            "Check the thermistor type against the bed",
+        )
+    else:
+        add(
+            "1",
+            "Bed thermistor",
+            "Type not chosen",
+            f"printer.cfg has {THERMISTOR_PLACEHOLDER}; choose one with --bed-thermistor",
+        )
+
+    bed_watts = float(sel.bed_watts)
+    if sel.bed_power == "ac":
+        add(
+            "1",
+            f"Bed heater, {bed_watts:g} W",
+            f"Mains AC, {mains_supply['volts']:g} V / {mains_supply['hz']} Hz",
+            f"For the {sel.bed} mm bed; check the heater label",
+        )
+        add(
+            "1",
+            "SSR for the AC bed",
+            f"At least {budget['ac_ssr']} A at {mains_supply['volts']:g} V, "
+            "zero-cross, on a heatsink",
+            f"Driven from the board BED output "
+            f"({pins.get('bed', {}).get('heater_pin', 'N/A')})",
+        )
+    else:
+        add(
+            "1",
+            f"Bed heater, {bed_watts:g} W",
+            "24 V DC",
+            f"For the {sel.bed} mm bed; check the heater label",
+        )
+        if budget["needs_bed_mosfet"]:
+            add(
+                "1",
+                "External bed MOSFET or SSR",
+                f"At least {budget['bed_fuse']} A, 24 V load",
+                f"Bed draws {budget['bed_amps']:.1f} A; above the board BED output "
+                f"of {budget['bed_output_amps']:g} A",
+            )
+    add(
+        "1",
+        "Thermal fuse for the bed",
+        "Normally closed, rated above the bed top temperature",
+        "Fit against the bed if the heater has none",
+    )
+
+    psu_note = (
+        f"Input {mains_supply['volts']:g} V / {mains_supply['hz']} Hz; "
+        "continuous rating, not peak"
+    )
+    if sel.bed_power == "dc" and bed_watts > 350:
+        psu_note += (
+            f". Or split: bed supply at least {bed_watts * budget['headroom']:.0f} W "
+            f"and the rest at least {budget['aux_recommended']} W "
+            f"({budget['aux_amps']:.1f} A); bond the negatives at one point"
+        )
+    if tool_lite:
+        psu_note += "; includes the Tool-Lite board and toolhead fans"
+    add(
+        "1",
+        "24 V DC power supply",
+        f"At least {budget['recommended']} W ({budget['recommended_amps']:.1f} A)",
+        psu_note,
+    )
+    if budget["hv"]:
+        add(
+            "1",
+            "48 V DC power supply",
+            f"At least {budget['hv_recommended']} W ({budget['hv_amps']:.1f} A)",
+            "Feeds the board HV driver input only; bond 48 V 0 V to 24 V 0 V at one point",
+        )
+
+    native_can = bool(
+        (board.get("can") or {}).get("native") or (pins.get("can") or {}).get("native")
+    )
+    if tool_lite:
+        board_note = (
+            "The toolchanger config generator adds [mcu toolhead] with its UUID"
+        )
+        if native_can:
+            board_note += "; the mainboard has native CAN"
+        add(
+            "1",
+            "Mellow Fly Tool-Lite CAN board (RP2040)",
+            "CAN carriage board",
+            board_note,
+        )
+        add(
+            "2",
+            "120 ohm CAN terminator",
+            "One at each end of the CAN bus",
+            "Adapter or mainboard CAN header, and the Tool-Lite board",
+        )
+    if sel.can_adapter:
+        adapter = sel.can_adapter
+        add(
+            "1",
+            f"{adapter.get('manufacturer', '')} {adapter.get('name', '')}".strip(),
+            f"USB-to-CAN adapter, {adapter.get('mcu', '')}",
+            "CANH/CANL to the Tool-Lite board at 1 Mbit/s"
+            if not native_can
+            else "Mainboard has native CAN, so this adapter is optional",
+        )
+    elif tool_lite and not native_can:
+        add(
+            "1",
+            "USB-to-CAN adapter",
+            "Required, not selected",
+            "Choose one with --can-adapter",
+        )
+
+    if sel.bed_power == "ac":
+        add(
+            "1",
+            f"Fuse or breaker, {budget['ac_fuse']} A",
+            "Mains live conductor",
+            f"{budget['ac_wire']} wire minimum",
+        )
+    else:
+        add(
+            "1",
+            f"Fuse, {budget['bed_fuse']} A",
+            "24 V bed heater",
+            f"{budget['bed_wire']} wire minimum; positive lead near the supply",
+        )
+    add(
+        "1",
+        f"Fuse, {budget['board_fuse']} A",
+        "Mainboard 24 V branch",
+        f"{budget['board_wire']} wire minimum; board, probe, controller fan",
+    )
+    if tool_lite:
+        add(
+            "1",
+            f"Fuse, {budget['toolhead_fuse']} A",
+            "Tool-Lite 24 V branch",
+            f"{budget['toolhead_wire']} wire minimum",
+        )
+    add(
+        "1",
+        f"Fuse or breaker, {budget['psu_fuse']} A",
+        "Main 24 V PSU feed",
+        f"{budget['psu_wire']} wire minimum; before the distribution block",
+    )
+    if budget["hv"]:
+        add(
+            "1",
+            f"Fuse, {budget['hv_fuse']} A",
+            "48 V rail",
+            f"{budget['hv_wire']} wire minimum; HV driver input only",
+        )
+    add(
+        "1",
+        f"Mains inlet fuse or breaker, {mains_supply['fuse']:g} A",
+        f"{mains_supply['volts']:g} V / {mains_supply['hz']} Hz input",
+        "Matched to the mains cable",
+    )
+    add(
+        "1",
+        "Distribution block or busbar",
+        f"Rated at least {budget['psu_fuse']} A",
+        "One fused branch per circuit; ground star point at the PSU negative",
+    )
+
+    wire_rows = [
+        ("24 V PSU feed", budget["psu_wire"], budget["psu_fuse"]),
+        ("Mainboard branch", budget["board_wire"], budget["board_fuse"]),
+    ]
+    if sel.bed_power == "ac":
+        wire_rows.append(("AC bed mains", budget["ac_wire"], budget["ac_fuse"]))
+    else:
+        wire_rows.append(("DC bed heater", budget["bed_wire"], budget["bed_fuse"]))
+    if tool_lite:
+        wire_rows.append(
+            ("Tool-Lite branch", budget["toolhead_wire"], budget["toolhead_fuse"])
+        )
+    if budget["hv"]:
+        wire_rows.append(("48 V rail", budget["hv_wire"], budget["hv_fuse"]))
+    for label, wire, fuse in wire_rows:
+        add("As needed", f"Wire, {wire}", f"{label}, {fuse} A fuse")
+
+    if sel.bed_power == "dc":
+        add(
+            "1",
+            f"Bed power connector, at least {budget['bed_fuse']} A",
+            "XT60, Anderson or terminal block, not a JST",
+            "Crimp and strain-relieve it",
+        )
+    if sel.xy_homing == "endstop":
+        xy_pins = (
+            f"X {pins.get('x', {}).get('endstop_pin', 'N/A')}, "
+            f"Y {pins.get('y', {}).get('endstop_pin', 'N/A')}"
+        )
+        xy_note = (
+            "To [carriage carriage_x] and [carriage carriage_y]; verify with M119"
+            if awd
+            else "To [stepper_x] and [stepper_y]; verify with M119"
+        )
+        add("2", "X/Y endstop switch or sensor", xy_pins, xy_note)
+    if sel.z_homing == "endstop":
+        add(
+            "1",
+            "Z endstop switch or sensor",
+            f"Pin {pins.get('z0', {}).get('endstop_pin', 'N/A')}",
+            "To [carriage carriage_z]; verify with M119"
+            if awd
+            else "To [stepper_z]; verify with M119",
+        )
+    controller_fan_pin = pins.get("controller_fan_pin")
+    if controller_fan_pin:
+        add(
+            "1",
+            "24 V controller fan",
+            f"Pin {controller_fan_pin}",
+            "Cools the mainboard and electronics compartment",
+        )
+
+    out = [
+        "## Bill of materials",
+        "",
+        "Parts are sized from the selected machine, board, carriage, probe and power "
+        "choices. Extruder, hotend, toolchanger and heater-board parts are listed "
+        "separately at the end.",
+        "",
+        "| Qty | Part | Specification | Notes |",
+        "| --- | --- | --- | --- |",
+    ]
+    for qty, part, spec, note in rows:
+        out.append(f"| {qty} | {part} | {spec} | {note} |")
+    out.extend([
+        "",
+        WIRE_BASIS,
+        "",
+        "**Not in this bill of materials**",
+        "",
+        "- The eight hotend heaters, the heater boards (Hydra or four Micro 4), "
+        "their fuses and dock fans are sized in the yudx-klipper guide: "
+        f"[Step 2 - Wire the boards]({YUDX_WIRING_STEP_URL}) and "
+        f"[Wiring and power]({YUDX_WIRING_URL}).",
+        "- The extruder, extruder motor and driver, hotend, hotend fan, part fans "
+        "and LEDs come from your toolchanger's config generator.",
+        "- Frame, linear rails, belts, toolchanger hardware and the host computer "
+        "are not generated here.",
+    ])
+    return out
+
+
+def _wiring_pinout_lines(sel: Selection) -> list[str]:
+    pins = sel.pins
+    awd = sel.xy_drive == "awd"
+    probe_cfg = sel.probe or {}
+    probe_id = probe_cfg.get("id", "inductive")
+    no_probe = probe_id in ("none", "sensorless")
+    z_by_probe = sel.z_homing == "probe"
+    driver = sel.hv_driver or sel.driver
+    out = [
+        "## Mainboard pinout",
+        "",
+        "| Function | Pin | Section |",
+        "|----------|-----|---------|",
+    ]
+    if awd:
+        x = pins.get("x", {})
+        y = pins.get("y", {})
+        out.append(
+            f"| X carriage endstop | {x.get('endstop_pin', 'N/A')} | [carriage carriage_x] |"
+        )
+        out.append(
+            f"| Y carriage endstop | {y.get('endstop_pin', 'N/A')} | [carriage carriage_y] |"
+        )
+        if z_by_probe:
+            out.append(
+                "| Z carriage endstop | probe:z_virtual_endstop | [carriage carriage_z] |"
+            )
+        else:
+            out.append(
+                f"| Z carriage endstop | {pins.get('z0', {}).get('endstop_pin', 'N/A')} "
+                "| [carriage carriage_z] |"
+            )
+    for label, key, role_key, section in _wiring_stepper_roles(sel):
+        p = pins.get(key, {})
+        tmc_section = _wiring_driver_section(role_key, section, driver)
+        out.append(f"| {label} step | {p.get('step_pin', 'N/A')} | {section} |")
+        out.append(f"| {label} dir | {p.get('dir_pin', 'N/A')} | {section} |")
+        out.append(f"| {label} enable | {p.get('enable_pin', 'N/A')} | {section} |")
+        if not awd and label in ("X", "Y"):
+            if sel.xy_homing == "sensorless":
+                diag = sel.xy_diag_x if label == "X" else sel.xy_diag_y
+                out.append(f"| {label} DIAG (stall homing) | {diag} | {tmc_section} |")
+            else:
+                out.append(
+                    f"| {label} endstop | {p.get('endstop_pin', 'N/A')} | {section} |"
+                )
+        elif not awd and label == "Z":
+            if z_by_probe:
+                out.append(f"| Z endstop | probe:z_virtual_endstop | {section} |")
+            else:
+                out.append(
+                    f"| Z endstop | {p.get('endstop_pin', 'N/A')} | {section} |"
+                )
+        out.append(f"| {label} driver | {p.get('driver_pin', 'N/A')} | {tmc_section} |")
+    bed = pins.get("bed", {})
+    out.append(f"| Bed heater | {bed.get('heater_pin', 'N/A')} | [heater_bed] |")
+    out.append(f"| Bed thermistor | {bed.get('sensor_pin', 'N/A')} | [heater_bed] |")
+    if not no_probe:
+        if probe_id == "bltouch":
+            sensor = sel.probe_pin or "REPLACE_WITH_YOUR_BLTOUCH_SENSOR_PIN"
+            control = sel.probe_control_pin or "REPLACE_WITH_YOUR_BLTOUCH_CONTROL_PIN"
+            out.append(f"| Probe sensor | {sensor} | [bltouch] |")
+            out.append(f"| Probe control | {control} | [bltouch] |")
+        elif probe_id in ("beacon", "cartographer"):
+            serial = probe_cfg.get("serial_placeholder", "REPLACE_WITH_SERIAL")
+            section = probe_cfg.get("section", probe_id)
+            out.append(f"| Probe serial | {serial} | [{section}] |")
+        else:
+            section = probe_cfg.get("section", "probe")
+            out.append(f"| Probe | {sel.probe_pin or 'N/A'} | [{section}] |")
+    controller_fan_pin = pins.get("controller_fan_pin")
+    if controller_fan_pin:
+        out.append(
+            f"| Controller fan | {controller_fan_pin} | [heater_fan controller_fan] |"
+        )
+    return out
+
+
+def _wiring_connection_lines(sel: Selection) -> list[str]:
+    pins = sel.pins
+    awd = sel.xy_drive == "awd"
+    probe_cfg = sel.probe or {}
+    probe_id = probe_cfg.get("id", "inductive")
+    no_probe = probe_id in ("none", "sensorless")
+    z_by_probe = sel.z_homing == "probe"
+    driver = sel.hv_driver or sel.driver
+    out = [
+        "",
+        "## Wiring connections",
+        "",
+        "Use this list with the pinout above. Verify every pin against the board "
+        "silkscreen before powering on. The power, bed and CAN connections are in "
+        "the sections below.",
+        "",
+        "### Stepper motors",
+        "",
+        "| Motor | Stepper section | Driver section | Step / Dir / Enable | Notes |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for label, key, role_key, section in _wiring_stepper_roles(sel):
+        p = pins.get(key, {})
+        tmc_section = _wiring_driver_section(role_key, section, driver)
+        pin_text = (
+            f"{p.get('step_pin', 'N/A')} / {p.get('dir_pin', 'N/A')} / "
+            f"{p.get('enable_pin', 'N/A')}"
+        )
+        note = "Bipolar motor; check coil pairs with a multimeter"
+        if awd and key in ("x1", "y1") and awd_needs_toolhead(sel.board):
+            note = "E socket on this board; the extruder must be on the toolhead board"
+        elif awd and label.startswith("a"):
+            note = "AWD X motor (generic_cartesian)"
+        elif awd and label.startswith("b"):
+            note = "AWD Y motor (generic_cartesian)"
+        out.append(f"| {label} | {section} | {tmc_section} | {pin_text} | {note} |")
+    out.extend(["", "### Homing and endstops", ""])
+    if sel.xy_homing == "sensorless":
+        out.append(
+            "- X/Y stall homing: no X or Y endstop switches. Stall homing uses the "
+            f"TMC DIAG pins X {sel.xy_diag_x}, Y {sel.xy_diag_y}. Check the board's "
+            "DIAG wiring or jumpers and tune driver_SGTHRS / driver_SGT before homing."
+        )
+    elif awd:
+        out.append(
+            f"- X endstop -> `{pins.get('x', {}).get('endstop_pin', 'N/A')}` "
+            "([carriage carriage_x]); Y endstop -> "
+            f"`{pins.get('y', {}).get('endstop_pin', 'N/A')}` ([carriage carriage_y])."
+        )
+    else:
+        out.append(
+            f"- X endstop -> `{pins.get('x', {}).get('endstop_pin', 'N/A')}` "
+            "([stepper_x]); Y endstop -> "
+            f"`{pins.get('y', {}).get('endstop_pin', 'N/A')}` ([stepper_y])."
+        )
+    z_section = "[carriage carriage_z]" if awd else "[stepper_z]"
+    if z_by_probe:
+        out.append(
+            f"- Z homes with the probe: {z_section} uses `probe:z_virtual_endstop`; "
+            "no Z endstop switch is wired."
+        )
+    else:
+        out.append(
+            f"- Z endstop -> `{pins.get('z0', {}).get('endstop_pin', 'N/A')}` "
+            f"({z_section})."
+        )
+    out.extend(["", "### Probe", ""])
+    if no_probe:
+        out.append(
+            "- No Z probe is fitted: the Z axis uses the Z endstop above; bed mesh is omitted."
+        )
+    else:
+        probe_name = probe_cfg.get("name", probe_id)
+        if probe_id == "bltouch":
+            sensor = sel.probe_pin or "REPLACE_WITH_YOUR_BLTOUCH_SENSOR_PIN"
+            control = sel.probe_control_pin or "REPLACE_WITH_YOUR_BLTOUCH_CONTROL_PIN"
+            out.append(
+                f"- {probe_name}: sensor pin `{sensor}`, control pin `{control}`."
+            )
+        elif probe_id in ("beacon", "cartographer"):
+            serial = probe_cfg.get("serial_placeholder", "REPLACE_WITH_SERIAL")
+            out.append(
+                f"- {probe_name}: connects to the host by USB or CAN, not to a "
+                "mainboard pin. Set the real path or UUID where the config has "
+                f"`{serial}`."
+            )
+        else:
+            out.append(f"- {probe_name}: probe pin `{sel.probe_pin or 'N/A'}`.")
+            if probe_id == "yudx_omron":
+                out.append(
+                    "- Wire the stock Omron switch normally closed with a pull-up. "
+                    "Its button sits above the nozzle: never home Z, level the bed "
+                    "or run a mesh with a tool mounted."
+                )
+                if sel.carriage == "tool-lite":
+                    out.append(
+                        "- The stock probe is on the toolhead (Tool-Lite) board: set "
+                        "its pin for that MCU with `--probe-pin` or in "
+                        "`toolchanger/00_config.cfg`."
+                    )
+        out.append(
+            f"- Offsets: X {sel.probe_x_offset}, Y {sel.probe_y_offset}. Measure the "
+            "real offsets and z_offset on the printer."
+        )
+    controller_fan_pin = pins.get("controller_fan_pin")
+    if controller_fan_pin:
+        out.extend([
+            "",
+            "### Controller fan",
+            "",
+            f"- Controller fan -> `{controller_fan_pin}` ([heater_fan controller_fan]); "
+            "use a 24 V fan.",
+        ])
+    out.extend(["", "### Toolhead and extruder", ""])
+    if sel.carriage == "tool-lite":
+        out.append(
+            "- The extruder, hotend, hotend fan, part fans and LEDs are wired to the "
+            "Tool-Lite carriage board. Their config sections come from your "
+            "toolchanger's config generator, not from this bundle. The CAN link is "
+            "in \"Carriage and CAN\" below."
+        )
+    else:
+        out.append(
+            "- Direct wiring: the extruder, hotend, hotend fan, part fans and LEDs "
+            "run from the toolhead to the mainboard. Their config sections come "
+            "from your toolchanger's config generator, not from this bundle."
+        )
+    return out
+
+
 def render_wiring_md(selection: Selection, generated_on: str | None = None) -> str:
     """Render WIRING_AND_BOM.md - Wiring and bill of materials."""
     sel = selection
     generated_on = generated_on or date.today().isoformat()
     pins = sel.pins
     board = sel.board
+    budget = _power_budget(sel)
+    mains_supply = _mains_supply(sel, budget)
 
     out = [
         "# Wiring and Bill of Materials",
@@ -1359,63 +1960,11 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
             else [f"Connection: {sel.connection or 'direct wiring'}"]
         ),
         "",
-        "## Mainboard pinout",
+        *_wiring_bom_lines(sel, budget, mains_supply),
         "",
-        "| Function | Pin | Section |",
-        "|----------|-----|---------|",
+        *_wiring_pinout_lines(sel),
+        *_wiring_connection_lines(sel),
     ]
-
-    # X axis
-    x = pins.get("x", {})
-    out.append(f"| X step | {x.get('step_pin', 'N/A')} | [stepper_x] |")
-    out.append(f"| X dir | {x.get('dir_pin', 'N/A')} | [stepper_x] |")
-    out.append(f"| X enable | {x.get('enable_pin', 'N/A')} | [stepper_x] |")
-    out.append(f"| X endstop | {x.get('endstop_pin', 'N/A')} | [stepper_x] |")
-    out.append(f"| X driver | {x.get('driver_pin', 'N/A')} | [tmc... stepper_x] |")
-
-    # Y axis
-    y = pins.get("y", {})
-    out.append(f"| Y step | {y.get('step_pin', 'N/A')} | [stepper_y] |")
-    out.append(f"| Y dir | {y.get('dir_pin', 'N/A')} | [stepper_y] |")
-    out.append(f"| Y enable | {y.get('enable_pin', 'N/A')} | [stepper_y] |")
-    out.append(f"| Y endstop | {y.get('endstop_pin', 'N/A')} | [stepper_y] |")
-    out.append(f"| Y driver | {y.get('driver_pin', 'N/A')} | [tmc... stepper_y] |")
-
-    # AWD second X and Y motors
-    if sel.xy_drive == "awd":
-        for label, role in (("X1 (AWD)", "x1"), ("Y1 (AWD)", "y1")):
-            extra = pins.get(role, {})
-            out.append(f"| {label} step | {extra.get('step_pin', 'N/A')} | [stepper {role}] |")
-            out.append(f"| {label} dir | {extra.get('dir_pin', 'N/A')} | [stepper {role}] |")
-            out.append(f"| {label} enable | {extra.get('enable_pin', 'N/A')} | [stepper {role}] |")
-            out.append(f"| {label} driver | {extra.get('driver_pin', 'N/A')} | [tmc... stepper {role}] |")
-
-    # Z axes
-    for i in range(sel.z_motors):
-        z_key = f"z{i}" if i > 0 else "z0"
-        z = pins.get(z_key, {})
-        z_name = f"Z{i}" if i > 0 else "Z"
-        out.append(f"| {z_name} step | {z.get('step_pin', 'N/A')} | [stepper_{z_key}] |")
-        out.append(f"| {z_name} dir | {z.get('dir_pin', 'N/A')} | [stepper_{z_key}] |")
-        out.append(f"| {z_name} enable | {z.get('enable_pin', 'N/A')} | [stepper_{z_key}] |")
-        out.append(f"| {z_name} endstop | {z.get('endstop_pin', 'N/A')} | [stepper_{z_key}] |")
-        out.append(f"| {z_name} driver | {z.get('driver_pin', 'N/A')} | [tmc... stepper_{z_key}] |")
-
-    # Bed
-    bed = pins.get("bed", {})
-    out.append(f"| Bed heater | {bed.get('heater_pin', 'N/A')} | [heater_bed] |")
-    out.append(f"| Bed thermistor | {bed.get('sensor_pin', 'N/A')} | [heater_bed] |")
-
-    # Probe
-    probe_pin = sel.probe_pin
-    out.append(f"| Probe | {probe_pin or 'N/A'} | [probe] |")
-
-    # Fans: part fans and the hotend fan belong to the toolchanger config
-    # generator, so only a mainboard controller fan (if the board has one) is
-    # listed here.
-    controller_fan_pin = pins.get("controller_fan_pin")
-    if controller_fan_pin:
-        out.append(f"| Controller fan | {controller_fan_pin} | [heater_fan controller_fan] |")
 
     out.extend(["", "## Carriage and CAN", ""])
     if sel.carriage == "tool-lite":

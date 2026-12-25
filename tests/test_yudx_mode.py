@@ -608,5 +608,114 @@ class YudxModeTests(unittest.TestCase):
             self.assertNotIn("hotend_watts", manifest["selection"]["power"])
 
 
+    def test_wiring_bom_follows_selections(self):
+        wiring = render_wiring_md(self.select())
+        self.assertIn("## Bill of materials", wiring)
+        self.assertIn("| 1 | BigTreeTech Octopus V1.1 | MCU STM32F446;", wiring)
+        self.assertIn("| Onboard drivers: TMC2209 (UART) |", wiring)
+        self.assertIn("| 2 | Generic NEMA 17", wiring)
+        self.assertIn("| X and Y |", wiring)
+        self.assertIn("| 4 | Generic NEMA 17", wiring)
+        self.assertIn("| 4 Z motors |", wiring)
+        self.assertIn("| 1 | Inductive / proximity switch | Probe pin ~!PB7 |", wiring)
+        self.assertIn("| 1 | Bed thermistor | Type not chosen |", wiring)
+        self.assertIn("| 1 | Bed heater, 360 W | 24 V DC |", wiring)
+        self.assertIn(
+            "| 1 | External bed MOSFET or SSR | At least 20 A, 24 V load |", wiring
+        )
+        self.assertIn("| 1 | Thermal fuse for the bed |", wiring)
+        self.assertIn(
+            "| 1 | 24 V DC power supply | At least 600 W (25.0 A) |", wiring
+        )
+        self.assertIn("| 1 | Fuse, 20 A | 24 V bed heater |", wiring)
+        self.assertIn("| 1 | Fuse, 10 A | Mainboard 24 V branch |", wiring)
+        self.assertIn("| 1 | Fuse or breaker, 30 A | Main 24 V PSU feed |", wiring)
+        self.assertIn("| 1 | Mains inlet fuse or breaker, 10 A |", wiring)
+        self.assertIn("| 1 | Distribution block or busbar |", wiring)
+        self.assertIn("| 2 | X/Y endstop switch or sensor | X PG6, Y PG9 |", wiring)
+        self.assertIn("| 1 | 24 V controller fan | Pin PD12 |", wiring)
+        self.assertIn("**Not in this bill of materials**", wiring)
+        self.assertNotIn("Hotend fan", wiring)
+        self.assertNotIn("| Hotend heater", wiring)
+
+    def test_wiring_bom_pulley_thermistor_tool_lite(self):
+        sel = self.select(
+            carriage="tool-lite",
+            can_adapter_id="btt_u2c_v2_1",
+            xy_pulley="gt15_27",
+            bed_thermistor="generic_3950",
+        )
+        wiring = render_wiring_md(sel)
+        self.assertIn(
+            "| 1 set | XY pulley set | 27T GT1.5, 40.5 mm per motor turn |", wiring
+        )
+        self.assertIn("| 1 | Bed thermistor (generic_3950) |", wiring)
+        self.assertIn("| 1 | Mellow Fly Tool-Lite CAN board (RP2040) |", wiring)
+        self.assertIn("| 2 | 120 ohm CAN terminator |", wiring)
+        self.assertIn("| 1 | BigTreeTech U2C V2.1 |", wiring)
+        self.assertIn("Mainboard has native CAN, so this adapter is optional", wiring)
+        self.assertIn("| 1 | Fuse, 5 A | Tool-Lite 24 V branch |", wiring)
+        self.assertIn(
+            "| As needed | Wire, 18 AWG | Tool-Lite branch, 5 A fuse |", wiring
+        )
+
+    def test_wiring_awd_bom_pinout_and_connections(self):
+        wiring = render_wiring_md(self.select(xy_drive="awd"))
+        self.assertIn("| 4 | Generic NEMA 17", wiring)
+        self.assertIn("| X: a0 and a1; Y: b0 and b1 |", wiring)
+        self.assertIn("| X carriage endstop | PG6 | [carriage carriage_x] |", wiring)
+        self.assertIn(
+            "| Z carriage endstop | probe:z_virtual_endstop | [carriage carriage_z] |",
+            wiring,
+        )
+        self.assertIn("| a0 (X) step | PF13 | [stepper a0] |", wiring)
+        self.assertIn("| a0 (X) driver | PC4 | [tmc2209 stepper a0] |", wiring)
+        self.assertIn("| a1 (X) | [stepper a1] | [tmc2209 stepper a1] |", wiring)
+        self.assertIn("E socket on this board", wiring)
+        self.assertIn("To [carriage carriage_x] and [carriage carriage_y]", wiring)
+        self.assertNotIn("[stepper_x]", wiring)
+        self.assertNotIn("[stepper_y]", wiring)
+
+    def test_wiring_sensorless_pinout_and_bom(self):
+        sel = self.select(
+            xy_homing="sensorless",
+            probe_id="sensorless",
+            xy_diag_x="PA1",
+            xy_diag_y="PA2",
+        )
+        wiring = render_wiring_md(sel)
+        self.assertIn("| X DIAG (stall homing) | PA1 | [tmc2209 stepper_x] |", wiring)
+        self.assertIn("| Y DIAG (stall homing) | PA2 | [tmc2209 stepper_y] |", wiring)
+        self.assertNotIn("| X endstop |", wiring)
+        self.assertNotIn("| Probe |", wiring)
+        self.assertNotIn("X/Y endstop switch or sensor", wiring)
+        self.assertIn("| 1 | Z endstop switch or sensor | Pin PG10 |", wiring)
+        self.assertIn("No Z probe is fitted", wiring)
+
+    def test_wiring_z_section_names_and_ac_bom(self):
+        wiring = render_wiring_md(self.select(xy_homing="endstop", z_homing="endstop"))
+        self.assertIn("| Z endstop | PG10 | [stepper_z] |", wiring)
+        self.assertIn("| Z driver | PC6 | [tmc2209 stepper_z] |", wiring)
+        self.assertNotIn("[stepper_z0]", wiring)
+        self.assertIn("no Z endstop switch is wired", render_wiring_md(self.select()))
+
+        ac = render_wiring_md(
+            self.select(bed_power="ac", bed_watts="500", mains="eu_230_50")
+        )
+        self.assertIn("| 1 | Bed heater, 500 W | Mains AC, 230 V / 50 Hz |", ac)
+        self.assertIn("| 1 | SSR for the AC bed | At least 25 A at 230 V", ac)
+        self.assertNotIn("Bed power connector", ac)
+        self.assertNotIn("External bed MOSFET", ac)
+
+    def test_wiring_hv_bom_lists_48v_rail(self):
+        wiring = render_wiring_md(
+            self.select(board_id="mellow_super8_hv", psu_voltage="48")
+        )
+        self.assertIn("TMC5160 on the 48 V input for x, y, z0", wiring)
+        self.assertIn("| 1 | 48 V DC power supply |", wiring)
+        self.assertIn("| 1 | Fuse, 5 A | 48 V rail |", wiring)
+        self.assertIn("| As needed | Wire, 18 AWG | 48 V rail, 5 A fuse |", wiring)
+
+
 if __name__ == "__main__":
     unittest.main()

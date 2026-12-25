@@ -1500,6 +1500,7 @@ class Catalog:
             driver=driver,
             motion_motors=motion_motors,
             hv_driver=hv_driver,
+            hv_roles=hv_roles,
             carriage=carriage,
             connection=resolved_connection,
             can_adapter=resolved_can_adapter,
