@@ -44,6 +44,18 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
     sensorless XY homing (`awd-endstops`). On eight-driver boards the second X
     and Y motors reuse the E sockets and a compatibility warning says the
     extruder must come from the toolchanger/toolhead board.
+- **Wiring and BOM** (`WIRING_AND_BOM.md`): choice-based bill of materials
+  (mainboard and drivers incl. 48 V roles, X/Y/Z motors with AWD counts, XY
+  pulley set incl. GT1.5, probe, bed thermistor, bed heater with MOSFET/SSR or
+  mains SSR, thermal fuse, 24 V and 48 V supplies, CAN adapter and terminators,
+  Tool-Lite board, fuses, wires, distribution block, bed connector, endstops,
+  controller fan) plus a "Not in this bill of materials" list that links
+  yudx-klipper Step 2 for the eight hotend heaters and heater boards. A
+  "Wiring connections" section gives per-choice stepper, homing/endstops
+  (sensorless DIAG, Z virtual endstop), probe, fan and toolhead wiring. Pinout
+  rows follow the choices: AWD gives a0/a1/b0/b1 with carriage endstops and the
+  E-socket note; Z uses `[stepper_z]`. Selection stores the resolved 48 V roles
+  (`hv_roles`), so the 48 V rail budget and BOM show the real roles.
 - **Probes**: includes the stock YUDX toolchanger Omron D2F-01 microswitch
   (`yudx_omron`) from `dumplinglab/YUDX-tool-changer`: normally closed with a
   pull-up, starting offsets X 3 / Y 12 from the upstream Klipper example, and a
@@ -205,6 +217,13 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   multiple attempts"). All Ubuntu and Windows unit jobs passed on both
   commits. `5b605a6` (PROGRESS only) also had one cancelled macOS 3.12 job;
   every other job passed.
+- Wiring and BOM (`d43c784`, 2026-12-25): 48 unit tests pass (6 new wiring
+  tests: default BOM, pulley/thermistor/Tool-Lite/adapter, AWD, sensorless,
+  Z section names and AC bed, 48 V rail), `node --check docs/app.js` passes,
+  docs copies are byte-equal. CLI samples: default, AWD on Octopus and
+  Flyboard, Tool-Lite with U2C, AC bed on 230 V, sensorless XY, 48 V Super 8
+  HV; all wrote 0-error bundles. CI on `d43c784`: Unit tests, Browser tests,
+  Live smoke and Pages all passed. The page was not viewed in a browser.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -212,11 +231,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-CI is checked through `fae9395`: no test failed. Every failure shown on the
-Unit tests workflow runs (`6ac53d0`, `2cf69d7`, `5b605a6`, `fae9395`) is a
-cancelled macOS job whose runner was not acquired (hosted macOS capacity),
-not a test error. Ubuntu and Windows unit jobs, browser tests, live smoke and
-Pages pass. No code work is pending. If macOS unit jobs must be green,
-re-run the Unit tests workflow on `fae9395` when macOS capacity is free. The
+CI on `d43c784` is green (2026-12-25): Unit tests, Browser tests (mobile +
+desktop), Live smoke and Pages all passed. No code work is pending. The
 Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
-sudo); CI covers it.
+sudo); CI covers it. The new WIRING_AND_BOM.md text was checked in CLI output
+only; the live page was not viewed in a browser.
