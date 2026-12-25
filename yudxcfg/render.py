@@ -820,16 +820,25 @@ def _mains_label(sel: Selection) -> str:
 
 
 def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
-    """Mains draw of the supplies and bed, with an inlet fuse and circuit check."""
+    """Mains draw of the supplies and bed, with an inlet fuse and circuit check.
+
+    The mains inlet feeds the supplies and, with an AC bed, the bed branch.
+    The inlet fuse is sized for that whole load; the supply mains input fuse
+    and the AC bed branch fuse are sized for their own share.
+    """
     volts, hz = _mains_values(sel)
     psu_watts = budget["recommended"] + budget.get("hv_recommended", 0)
     # Supplies are typically 85-90 % efficient; use the conservative end.
     amps = psu_watts / (volts * 0.85)
-    wanted = max(amps, 0.1) * 1.25
-    fuse = next(
-        (size for size in MAINS_FUSES if wanted <= size),
-        float((int(wanted) // 5 + 1) * 5),
-    )
+
+    def mains_fuse(value: float) -> float:
+        wanted = max(value, 0.1) * 1.25
+        return next(
+            (size for size in MAINS_FUSES if wanted <= size),
+            float((int(wanted) // 5 + 1) * 5),
+        )
+
+    psu_fuse = mains_fuse(amps)
     mains_id = str((sel.mains or {}).get("id") or "")
     circuit = 20.0 if mains_id == "na_240_60" else (15.0 if volts <= 127 else 16.0)
     next_circuit = next(
@@ -838,11 +847,24 @@ def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
     )
     bed = float(sel.bed_watts) if sel.bed_power == "ac" else 0.0
     load = (psu_watts + bed) / (volts * 0.85)
-    lines = [
-        f"- The supply draws about {amps:.1f} A at {volts:g} V / {hz} Hz "
-        f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little less); "
-        f"fit a {fuse:g} A inlet fuse or breaker.",
-    ]
+    inlet_fuse = mains_fuse(load)
+    inlet_wire = _wire_for(inlet_fuse)
+    if inlet_fuse > psu_fuse:
+        lines = [
+            f"- The supplies draw about {amps:.1f} A at {volts:g} V / {hz} Hz "
+            f"({psu_watts} W at 85 % efficiency; a 90 % supply draws a little "
+            f"less); fit a {psu_fuse:g} A fuse or breaker on their mains input.",
+            f"- The AC bed adds {bed / volts:.1f} A. The whole machine draws about "
+            f"{load:.1f} A on the mains; fit a {inlet_fuse:g} A inlet fuse or "
+            f"breaker and {inlet_wire} or larger mains wire before the bed and "
+            "supply branches.",
+        ]
+    else:
+        lines = [
+            f"- The machine draws about {load:.1f} A at {volts:g} V / {hz} Hz "
+            f"({psu_watts + bed:g} W at 85 % efficiency; a 90 % supply draws a "
+            f"little less); fit a {inlet_fuse:g} A inlet fuse or breaker.",
+        ]
     if load > circuit * 0.8:
         lines.append(
             f"- The bed and supply together draw about {load:.1f} A on the mains, "
@@ -850,7 +872,9 @@ def _mains_supply(sel: Selection, budget: dict[str, Any]) -> dict[str, Any]:
             f"{next_circuit:g} A circuit (or a smaller bed) instead."
         )
     return {"volts": volts, "hz": hz, "watts": psu_watts, "amps": amps,
-            "fuse": fuse, "circuit": circuit, "load": load, "lines": lines}
+            "fuse": inlet_fuse, "psu_fuse": psu_fuse, "inlet_fuse": inlet_fuse,
+            "inlet_wire": inlet_wire, "circuit": circuit, "load": load,
+            "lines": lines}
 
 
 def _power_budget(sel: Selection) -> dict[str, Any]:
@@ -972,15 +996,16 @@ def _power_budget(sel: Selection) -> dict[str, Any]:
     }
 
 
-def _bed_wiring_lines(sel: Selection) -> list[str]:
+def _bed_wiring_lines(sel: Selection, budget: dict[str, Any]) -> list[str]:
     watts = float(sel.bed_watts)
     bed_pin = (sel.pins.get("bed") or {}).get("heater_pin")
     sensor_pin = (sel.pins.get("bed") or {}).get("sensor_pin")
     if sel.bed_power == "ac":
         volts, hz = _mains_values(sel)
         amps = watts / volts
-        fuse, _ = _fuse_and_wire(amps)
-        ssr = max(25, int(fuse))
+        fuse = budget["ac_fuse"]
+        wire = budget["ac_wire"]
+        ssr = budget["ac_ssr"]
         return [
             "### AC bed: mains silicone heater through an SSR",
             "",
@@ -995,13 +1020,14 @@ def _bed_wiring_lines(sel: Selection) -> list[str]:
             "| --- | --- |",
             f"| SSR | At least {ssr} A at {volts:g} V, zero-cross type, on a heatsink |",
             f"| Fuse or breaker | {fuse} A on the live conductor, matched to the mains wire |",
-            "| Mains wire | 14 AWG minimum (or the local code minimum), with a protective earth conductor |",
+            f"| Mains wire | {wire} minimum (or the local code minimum), with a protective earth conductor |",
             "| Earth | Bond the bed plate and the frame to protective earth |",
             "| Thermal fuse | Fit one against the bed if the heater does not have one |",
             "",
             "**Wiring**",
             "",
-            "1. Mains live -> fuse or breaker -> SSR load terminal 1.",
+            "1. Mains inlet -> inlet fuse or breaker -> bed fuse or breaker -> "
+            "SSR load terminal 1.",
             "2. SSR load terminal 2 -> bed heater live.",
             "3. Mains neutral -> bed heater neutral.",
             "4. Protective earth -> bed plate and frame, on bare metal.",
@@ -1596,8 +1622,8 @@ def _wiring_bom_lines(
         add(
             "1",
             f"Fuse or breaker, {budget['ac_fuse']} A",
-            "Mains live conductor",
-            f"{budget['ac_wire']} wire minimum",
+            "AC bed mains branch",
+            f"{budget['ac_wire']} wire minimum; from the mains inlet",
         )
     else:
         add(
@@ -1632,11 +1658,20 @@ def _wiring_bom_lines(
             "48 V rail",
             f"{budget['hv_wire']} wire minimum; HV driver input only",
         )
+    if mains_supply["psu_fuse"] < mains_supply["inlet_fuse"]:
+        add(
+            "1",
+            f"Fuse or breaker, {mains_supply['psu_fuse']:g} A",
+            "PSU mains input",
+            f"{_wire_for(mains_supply['psu_fuse'])} wire minimum; supplies only, "
+            "downstream of the inlet",
+        )
     add(
         "1",
-        f"Mains inlet fuse or breaker, {mains_supply['fuse']:g} A",
+        f"Mains inlet fuse or breaker, {mains_supply['inlet_fuse']:g} A",
         f"{mains_supply['volts']:g} V / {mains_supply['hz']} Hz input",
-        "Matched to the mains cable",
+        f"{mains_supply['inlet_wire']} wire minimum; whole machine, matched to "
+        "the mains cable",
     )
     add(
         "1",
@@ -2084,7 +2119,7 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
         "parallel the positive outputs of two supplies (yudx-klipper Wiring and "
         "power).",
         "",
-        *_bed_wiring_lines(sel),
+        *_bed_wiring_lines(sel, budget),
         "",
         "## Hotend heater boards (YUDX)",
         "",
@@ -2143,10 +2178,17 @@ def render_wiring_md(selection: Selection, generated_on: str | None = None) -> s
             f"| 48 V rail | {budget['hv_fuse']} A | {budget['hv_wire']} "
             "| HV driver input only |"
         )
+    if mains_supply["psu_fuse"] < mains_supply["inlet_fuse"]:
+        out.append(
+            f"| PSU mains input | {mains_supply['psu_fuse']:g} A "
+            f"| {_wire_for(mains_supply['psu_fuse'])} "
+            "| supplies only, downstream of the inlet |"
+        )
     out.append(
-        f"| Mains inlet | {mains_supply['fuse']:g} A | - "
-        f"| {mains_supply['volts']:g} V / {mains_supply['hz']} Hz input, matched to "
-        "the mains cable |"
+        f"| Mains inlet | {mains_supply['inlet_fuse']:g} A "
+        f"| {mains_supply['inlet_wire']} "
+        f"| {mains_supply['volts']:g} V / {mains_supply['hz']} Hz input; whole "
+        "machine, matched to the mains cable |"
     )
     out.extend([
         "",

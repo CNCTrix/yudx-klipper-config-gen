@@ -707,6 +707,41 @@ class YudxModeTests(unittest.TestCase):
         self.assertNotIn("Bed power connector", ac)
         self.assertNotIn("External bed MOSFET", ac)
 
+    def test_wiring_mains_inlet_fuse_covers_bed_and_supplies(self):
+        wiring = render_wiring_md(
+            self.select(
+                board_id="mellow_super8_hv",
+                psu_voltage="48",
+                bed_power="ac",
+                bed_watts="750",
+                mains="na_120_60",
+            )
+        )
+        # 250 W at 24 V and 200 W at 48 V draw about 4.4 A; the 750 W AC bed
+        # adds 6.2 A. The inlet fuse covers the whole machine: 15 A, 14 AWG.
+        self.assertIn("| 1 | 24 V DC power supply | At least 250 W (10.4 A) |", wiring)
+        self.assertIn("| 1 | 48 V DC power supply | At least 200 W (4.2 A) |", wiring)
+        self.assertIn("| 1 | Fuse or breaker, 10 A | AC bed mains branch |", wiring)
+        self.assertIn("| 1 | Fuse or breaker, 6.3 A | PSU mains input |", wiring)
+        self.assertIn(
+            "| 1 | Mains inlet fuse or breaker, 15 A | 120 V / 60 Hz input | "
+            "14 AWG wire minimum; whole machine, matched to the mains cable |",
+            wiring,
+        )
+        self.assertIn("| AC bed heater | 10 A | 16 AWG |", wiring)
+        self.assertIn("| PSU mains input | 6.3 A | 18 AWG |", wiring)
+        self.assertIn("| Mains inlet | 15 A | 14 AWG |", wiring)
+        self.assertIn("| Mains wire | 16 AWG minimum", wiring)
+        self.assertIn("fit a 6.3 A fuse or breaker on their mains input", wiring)
+        self.assertIn(
+            "fit a 15 A inlet fuse or breaker and 14 AWG or larger mains wire",
+            wiring,
+        )
+
+        dc = render_wiring_md(self.select(bed_power="dc", bed_watts="360"))
+        self.assertIn("| 1 | Mains inlet fuse or breaker, 10 A |", dc)
+        self.assertNotIn("PSU mains input", dc)
+
     def test_wiring_hv_bom_lists_48v_rail(self):
         wiring = render_wiring_md(
             self.select(board_id="mellow_super8_hv", psu_voltage="48")

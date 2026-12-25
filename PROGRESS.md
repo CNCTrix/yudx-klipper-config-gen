@@ -96,7 +96,7 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   MOSFET is needed. `WIRING_AND_BOM.md` and `FIRMWARE.md` now compute the
   printer-side power budget (bed when DC, steppers, fans, electronics, 80 %
   rule, standard PSU size, 24/48 V rail, branch fuses and wire, mains inlet
-  fuse and circuit check). Hotend heaters and heater boards are not in this
+  fuse for the whole machine, PSU mains input fuse, and circuit check). Hotend heaters and heater boards are not in this
   budget: the wiring guide and the page-top notice link to yudx-klipper Step 2
   (wire the boards) and `wiring/README.md` for their fuses and PSU, including a
   separate heater-board supply (negatives bonded at one point, positives never
@@ -233,6 +233,16 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   app.js and form.spec.js, docs copies are byte-equal. CI on `fd46f30`: Unit
   tests, Browser tests, Live smoke and Pages all passed. Playwright still
   cannot run on this PC.
+- Mains inlet fuse fix (2026-12-25): the "Mains inlet fuse or breaker" row
+  was sized from the supplies only (6.3 A at 120 V for 250 W + 200 W) and
+  left out an AC bed on the same inlet. The inlet fuse now covers the whole
+  machine load (supplies + AC bed): 15 A and 14 AWG for the 120 V, 750 W
+  bed, 250 W 24 V and 200 W 48 V supplies. The 6.3 A fuse is listed on its
+  own as "PSU mains input" (18 AWG). The AC bed wiring section now uses the
+  same wire gauge as the BOM (16 AWG for the 10 A bed fuse, was 14 AWG).
+  49 unit tests pass (1 new), `node --check docs/app.js` passes, docs copies
+  are byte-equal, CLI run for the Leviathan / 355 mm / AC 750 W / 48 V config
+  wrote a 0-error bundle.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -240,9 +250,7 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-CI on `fd46f30` is green (2026-12-25): Unit tests, Browser tests (mobile +
-desktop), Live smoke and Pages all passed. The browser tests now confirm the
-downloaded WIRING_AND_BOM.md has the choice-based bill of materials and wiring.
-No code work is pending. The Playwright suite still cannot run on this PC
+Mains inlet fuse fix is pushed (2026-12-25); CI status: pending. No other
+code work is pending. The Playwright suite still cannot run on this PC
 (`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was not
 viewed by hand in a browser.
