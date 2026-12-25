@@ -182,11 +182,12 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   `node --check docs/app.js` passes; all 69 helpMap field ids map to an existing
   topic and all 43 topics are used. Playwright still cannot launch on this PC.
 - Monolith CoreXY correction (`6ac53d0`): Browser tests (all projects), Live
-  smoke and Pages passed; Ubuntu and Windows unit jobs passed (all 3 Pythons).
-  Two macOS unit jobs were still queued and one was cancelled by the runner.
+  smoke and Pages passed; all Ubuntu and Windows unit jobs passed. The three
+  macOS unit jobs were cancelled by the runner (run 51692305070; not a test
+  failure).
 - Y rail wording (`2cf69d7`): Browser tests (all projects), Live smoke and Pages
-  passed; Ubuntu and Windows unit jobs passed. All three macOS unit jobs were
-  still queued.
+  passed; all Ubuntu and Windows unit jobs passed. The three macOS unit jobs
+  were cancelled by the runner (run 51692811613; not a test failure).
 - Earlier `c82e649` (PROGRESS only) showed Unit tests as failure: two macOS jobs
   were cancelled by the runner, all other jobs passed.
 - GT1.5 XY pulley option (`8d0a91e`, 2026-12-25): `xy_pulley` adds
@@ -196,7 +197,14 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   tests pass, `node --check docs/app.js` passes, JSON parses, docs copies
   are byte-equal. CLI run wrote `rotation_distance: 40.5` (Monolith, 27T)
   and `31.5` (CoreXY, 21T). Browser tests not changed (16T path only);
-  the page was not viewed in a browser.
+  the page was not viewed in a browser. CI on `8d0a91e`: Unit tests, Browser
+  tests and Live smoke passed; the Pages run was cancelled as superseded. CI
+  on `fae9395` (PROGRESS only): Browser tests, Live smoke and Pages passed;
+  Unit tests shows failure only because two macOS jobs were cancelled (runner
+  not acquired: "The job was not acquired by Runner of type hosted even after
+  multiple attempts"). All Ubuntu and Windows unit jobs passed on both
+  commits. `5b605a6` (PROGRESS only) also had one cancelled macOS 3.12 job;
+  every other job passed.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -204,7 +212,11 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Check CI for `8d0a91e` (GT1.5 XY pulley option) and the remaining macOS
-unit jobs of `6ac53d0` (run 51692305070) and `2cf69d7` (run 51692811613).
-No failures are known. The Playwright suite still cannot run on this PC
-(`libglib-2.0.so.0` missing, no sudo); CI covers it.
+CI is checked through `fae9395`: no test failed. Every failure shown on the
+Unit tests workflow runs (`6ac53d0`, `2cf69d7`, `5b605a6`, `fae9395`) is a
+cancelled macOS job whose runner was not acquired (hosted macOS capacity),
+not a test error. Ubuntu and Windows unit jobs, browser tests, live smoke and
+Pages pass. No code work is pending. If macOS unit jobs must be green,
+re-run the Unit tests workflow on `fae9395` when macOS capacity is free. The
+Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
+sudo); CI covers it.
