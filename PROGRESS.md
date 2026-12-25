@@ -236,3 +236,7 @@ desktop), Live smoke and Pages all passed. No code work is pending. The
 Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing, no
 sudo); CI covers it. The new WIRING_AND_BOM.md text was checked in CLI output
 only; the live page was not viewed in a browser.
+
+Commit `e5902af` (PROGRESS only): Live smoke, Browser tests and Pages
+passed; the Unit tests run was still queued on runner capacity when this
+note was written.
