@@ -242,7 +242,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   same wire gauge as the BOM (16 AWG for the 10 A bed fuse, was 14 AWG).
   49 unit tests pass (1 new), `node --check docs/app.js` passes, docs copies
   are byte-equal, CLI run for the Leviathan / 355 mm / AC 750 W / 48 V config
-  wrote a 0-error bundle.
+  wrote a 0-error bundle. CI on `bce6a1d`: Browser tests, Live smoke and Pages
+  passed; Unit tests was still queued on runner capacity when checked.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -250,7 +251,9 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Mains inlet fuse fix is pushed (2026-12-25); CI status: pending. No other
+Mains inlet fuse fix `bce6a1d` (2026-12-25): Browser tests, Live smoke and
+Pages passed; Unit tests was still queued on runner capacity when checked.
+Check Unit tests on `bce6a1d` next; 49 unit tests pass locally. No other
 code work is pending. The Playwright suite still cannot run on this PC
 (`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was not
 viewed by hand in a browser.
