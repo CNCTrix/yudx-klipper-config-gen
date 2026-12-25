@@ -258,7 +258,8 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
   the DC bed split note and mains section say each 24 V supply needs its own
   24 V block with negatives bonded once. 49 unit tests pass, docs copies are
   byte-equal, `node --check docs/app.js` passes, CLI bundles for the example
-  and the default config wrote 0 errors.
+  and the default config wrote 0 errors. CI on `c7c1631`: Unit tests,
+  Browser tests, Live smoke and Pages all passed.
 - Browser tests are still not runnable on this PC (Playwright cannot launch:
   `libglib-2.0.so.0` missing, no sudo). CI covers them.
 - Docs copies hash comparison: all equal.
@@ -266,10 +267,10 @@ Every CNCTrix repository carries the same `G:\Projects` + GitHub rule in `AGENTS
 
 ## Exact next step
 
-Mains AC distribution change is pushed (2026-12-25); CI status: pending.
-Check CI next; 49 unit tests pass locally. The mains inlet fuse fix
-`bce6a1d` had Browser tests, Live smoke and Pages green; Unit tests was
-still queued on runner capacity when checked. No other code work is
-pending. The Playwright suite still cannot run on this PC
-(`libglib-2.0.so.0` missing, no sudo); CI covers it. The live page was not
-viewed by hand in a browser.
+CI on `c7c1631` is green (2026-12-25): Unit tests, Browser tests (mobile +
+desktop), Live smoke and Pages all passed. The mains inlet fuse covers the
+whole load (supplies + AC bed), the BOM lists the AC and 24 V distribution
+blocks and one mains branch fuse per PSU and the bed, and the YUDX
+heater-board PSU row links yudx-klipper. No code work is pending. The
+Playwright suite still cannot run on this PC (`libglib-2.0.so.0` missing,
+no sudo); CI covers it. The live page was not viewed by hand in a browser.
