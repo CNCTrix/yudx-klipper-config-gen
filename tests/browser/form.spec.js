@@ -320,6 +320,15 @@ test('Monolith AWD, Z tilt and bed mesh off reach the generated bundle', async (
   const macros = await downloadText(page, 'essential_macros.cfg');
   expect(macros).toContain('Z_TILT_ADJUST');
   expect(macros).not.toContain('\n[bed_mesh]');
+
+  const wiring = await downloadText(page, 'WIRING_AND_BOM.md');
+  expect(wiring).toContain(
+    '| 4 | Generic NEMA 17 — 40 mm body, 1.8°, 1.5 A/phase | ' +
+    '1.5 A/phase, 200 full steps/rev | X: a0 and a1; Y: b0 and b1 |'
+  );
+  expect(wiring).toContain('| X carriage endstop | PC3 | [carriage carriage_x] |');
+  expect(wiring).toContain('| a0 (X) driver | PG13 | [tmc2209 stepper a0] |');
+  expect(wiring).toContain('To [carriage carriage_x] and [carriage carriage_y]');
 });
 
 test('a reload restores the selection from the URL', async ({ page }) => {
@@ -458,7 +467,14 @@ test('a CAN adapter is written to the generated bundle', async ({ page }) => {
   expect(printerCfg).toContain('# Carriage: tool-lite | Connection: can');
   expect(printerCfg).toContain('# CAN adapter: BigTreeTech U2C V2.1');
   expect(await downloadText(page, 'FIRMWARE.md')).toContain('CAN');
-  expect(await downloadText(page, 'WIRING_AND_BOM.md')).toContain('## Carriage and CAN');
+  const wiring = await downloadText(page, 'WIRING_AND_BOM.md');
+  expect(wiring).toContain('## Carriage and CAN');
+  expect(wiring).toContain('## Bill of materials');
+  expect(wiring).toContain('| 1 | Mellow Fly Tool-Lite CAN board (RP2040) |');
+  expect(wiring).toContain('| 2 | 120 ohm CAN terminator |');
+  expect(wiring).toContain('| 1 | BigTreeTech U2C V2.1 |');
+  expect(wiring).toContain('## Wiring connections');
+  expect(wiring).toContain('### Toolhead and extruder');
 
   const manifest = JSON.parse(await downloadText(page, 'manifest.json'));
   expect(manifest.selection.carriage).toBe('tool-lite');
@@ -490,6 +506,17 @@ test('motors, thermistor and pulley choices reach the generated bundle', async (
   const printerCfg = await downloadText(page, 'printer.cfg');
   expect(printerCfg).toContain('sensor_type: generic_3950');
   expect(printerCfg).toContain('rotation_distance: 32');
+
+  const wiring = await downloadText(page, 'WIRING_AND_BOM.md');
+  expect(wiring).toContain(
+    '| 1 | NEMA 17 2.0A | 2.0 A/phase, 200 full steps/rev | X driver output |'
+  );
+  expect(wiring).toContain(
+    '| 4 | Custom Z motor | 0.5 A/phase, 200 full steps/rev | 4 Z motors |'
+  );
+  expect(wiring).toContain('| 1 set | XY pulley, 16T GT2 | 32 mm per motor turn |');
+  expect(wiring).toContain('| 1 | Bed thermistor (generic_3950) |');
+  expect(wiring).toContain('## Wiring connections');
 });
 
 test('no starters writes a bundle without macros', async ({ page }) => {
